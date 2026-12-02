@@ -639,8 +639,9 @@ export function TechMaleta({ showToast, onInventoryChange }) {
               ) : (
                 historico.map(h => {
                   const dataFmt = new Date(h.data).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-                  const isBaixa = h.tipo.includes('baixa');
-                  const isSolicitacao = h.tipo === 'solicitacao';
+                  const tipoLower = String(h.tipo || '').toLowerCase();
+                  const isBaixa = tipoLower.includes('saída') || tipoLower.includes('saida') || tipoLower.includes('(-)') || tipoLower.includes('baixa');
+                  const isSolicitacao = tipoLower.includes('solicitacao') || tipoLower.includes('solicitação');
 
                   let icon = isBaixa ? 'fa-minus-circle' : isSolicitacao ? 'fa-paper-plane' : 'fa-plus-circle';
                   let iconColor = isBaixa ? '#f87171' : isSolicitacao ? '#fb923c' : '#34d399';

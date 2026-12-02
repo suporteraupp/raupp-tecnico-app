@@ -1,4 +1,4 @@
-import { supabase, ensureAuthSession } from './client';
+import { supabase, ensureAuthSession, formatAuthUser } from './client';
 
 const isMissingTableError = (error) => {
   if (!error) return false;
@@ -16,12 +16,17 @@ const produtoToPeca = (p) => ({
   quantidade: typeof p.qtd_estoque === 'number' ? p.qtd_estoque : parseInt(p.qtd_estoque, 10) || 0,
   qtdMinima: typeof p.qtd_estoque_minimo === 'number' ? p.qtd_estoque_minimo : parseInt(p.qtd_estoque_minimo, 10) || 1,
   unidade: p.unidade_medida || 'unid',
+  precoUnitario: Number(p.preco_custo_efetivo ?? p.preco_custo ?? p.preco_venda ?? 0) || 0,
   cor: (p.categoria || '').toLowerCase().includes('insumo') || (p.categoria || '').toLowerCase().includes('toner') ? '#00a2e8' : '#a855f7'
 });
 
-const getCurrentUserId = async () => {
+const getCurrentUserInfo = async () => {
   const session = await ensureAuthSession();
-  return session?.user?.id || null;
+  const formatted = formatAuthUser(session?.user);
+  return {
+    id: session?.user?.id || null,
+    nome: formatted?.nome || 'Técnico'
+  };
 };
 
 export const getEstoqueVolante = async () => {
@@ -38,75 +43,86 @@ export const getEstoqueVolante = async () => {
   return (data || []).map(produtoToPeca);
 };
 
-export const getHistoricoMovimentacoes = async () => {
+export const registrarMovimentacaoKardex = async ({
+  produtoId,
+  tipoMovimentacao,
+  quantidade,
+  valorUnitario = 0,
+  observacao = '',
+  osChamadoId = null
+}) => {
   await ensureAuthSession();
-  const { data, error } = await supabase
-    .from('maleta_movimentacoes')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(50);
 
-  if (error) {
-    if (isMissingTableError(error)) {
-      console.warn('Tabela maleta_movimentacoes ainda não criada no Supabase.');
-      return [];
-    }
-    throw new Error(error.message || 'Erro ao carregar histórico da maleta no Supabase.');
-  }
-
-  return (data || []).map((row) => ({
-    id: row.id,
-    data: row.created_at,
-    tipo: row.tipo,
-    pecaNome: row.peca_nome,
-    quantidade: row.quantidade,
-    detalhe: row.detalhe
-  }));
-};
-
-export const registrarHistorico = async (tipo, pecaNome, quantidade, detalhe, produtoId = null) => {
-  const userId = await getCurrentUserId();
+  const payload = {
+    produto_id: produtoId,
+    tipo_movimentacao: tipoMovimentacao,
+    quantidade: Math.max(1, parseInt(quantidade, 10) || 1),
+    valor_unitario: Number(valorUnitario) || 0,
+    observacao: observacao || null,
+    os_chamado_id: osChamadoId || null
+  };
 
   const { data, error } = await supabase
-    .from('maleta_movimentacoes')
-    .insert({
-      tecnico_id: userId,
-      produto_id: produtoId ? String(produtoId) : null,
-      tipo,
-      peca_nome: pecaNome,
-      quantidade: Math.max(0, parseInt(quantidade, 10) || 0),
-      detalhe: detalhe || ''
-    })
+    .from('produtos_movimentacao')
+    .insert(payload)
     .select()
     .single();
 
   if (error) {
-    if (isMissingTableError(error)) {
-      console.warn('Tabela maleta_movimentacoes não encontrada no Supabase. Movimentação não registrada no histórico.');
-      return null;
-    }
-    console.warn('Erro ao gravar histórico no Supabase:', error.message);
-    return null;
+    throw new Error(error.message || 'Erro ao registrar movimentação no Kardex (produtos_movimentacao).');
   }
 
-  return {
-    id: data.id,
-    data: data.created_at,
-    tipo: data.tipo,
-    pecaNome: data.peca_nome,
-    quantidade: data.quantidade,
-    detalhe: data.detalhe
-  };
+  return data;
 };
 
-export const atualizarQuantidadePeca = async (pecaId, delta, motivo = 'Ajuste manual') => {
+export const getHistoricoMovimentacoes = async () => {
   await ensureAuthSession();
+
+  const [movRes, prodRes] = await Promise.all([
+    supabase
+      .from('produtos_movimentacao')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(50),
+    supabase
+      .from('produtos')
+      .select('id_produtos, nome_produto, codigo_sku')
+  ]);
+
+  if (movRes.error) {
+    throw new Error(movRes.error.message || 'Erro ao carregar movimentações do Kardex no Supabase.');
+  }
+
+  const produtosMap = {};
+  (prodRes.data || []).forEach((p) => {
+    if (p.id_produtos) {
+      produtosMap[String(p.id_produtos)] = p.nome_produto || p.codigo_sku || 'Produto';
+    }
+  });
+
+  return (movRes.data || []).map((row) => ({
+    id: row.id_movimentacao,
+    data: row.created_at,
+    tipo: row.tipo_movimentacao || 'Movimentação',
+    pecaNome: produtosMap[String(row.produto_id)] || 'Produto',
+    quantidade: row.quantidade,
+    detalhe: row.observacao || row.tipo_movimentacao || ''
+  }));
+};
+
+export const atualizarQuantidadePeca = async (pecaId, delta, motivo = 'Ajuste manual via app') => {
+  const userInfo = await getCurrentUserInfo();
   const pecas = await getEstoqueVolante();
   const index = pecas.findIndex(p => String(p.id) === String(pecaId) || p.codigo === pecaId);
   if (index === -1) throw new Error('Peça/Produto não encontrado no estoque.');
 
   const peca = pecas[index];
   const novaQtd = Math.max(0, (peca.quantidade || 0) + delta);
+  const qtdMov = Math.abs(delta);
+
+  if (qtdMov === 0 || novaQtd === peca.quantidade) {
+    return peca;
+  }
 
   const { error } = await supabase
     .from('produtos')
@@ -120,14 +136,23 @@ export const atualizarQuantidadePeca = async (pecaId, delta, motivo = 'Ajuste ma
     throw new Error(error.message || 'Erro ao atualizar quantidade da peça no Supabase.');
   }
 
-  const tipo = delta < 0 ? 'baixa_manual' : 'entrada_manual';
-  await registrarHistorico(tipo, peca.nome, Math.abs(delta), motivo, peca.id);
+  const tipoMovimentacao = delta < 0
+    ? 'Ajuste de Inventário (-)'
+    : 'Devolução ao Estoque (+)';
+
+  await registrarMovimentacaoKardex({
+    produtoId: peca.id,
+    tipoMovimentacao,
+    quantidade: qtdMov,
+    valorUnitario: peca.precoUnitario,
+    observacao: `[App Técnico - ${userInfo.nome}] ${motivo}`
+  });
 
   return { ...peca, quantidade: novaQtd };
 };
 
 export const cadastrarNovaPeca = async (dadosPeca) => {
-  await ensureAuthSession();
+  const userInfo = await getCurrentUserInfo();
   const sku = dadosPeca.codigo?.trim().toUpperCase() || `PEC-${Math.floor(Math.random() * 8999 + 1000)}`;
   const qtd = Math.max(0, parseInt(dadosPeca.quantidade, 10) || 0);
   const qtdMin = Math.max(1, parseInt(dadosPeca.qtdMinima, 10) || 1);
@@ -154,23 +179,33 @@ export const cadastrarNovaPeca = async (dadosPeca) => {
   }
 
   const novaPeca = produtoToPeca(data);
-  await registrarHistorico('entrada_manual', novaPeca.nome, qtd, 'Cadastro de nova peça no estoque', novaPeca.id);
+
+  if (qtd > 0) {
+    await registrarMovimentacaoKardex({
+      produtoId: novaPeca.id,
+      tipoMovimentacao: 'Entrada (Inicial)',
+      quantidade: qtd,
+      valorUnitario: novaPeca.precoUnitario,
+      observacao: `[App Técnico - ${userInfo.nome}] Saldo inicial cadastrado na criação do produto`
+    });
+  }
 
   return novaPeca;
 };
 
-export const darBaixaPecasOS = async (osNumero, clienteNome, pecasUtilizadas) => {
+export const darBaixaPecasOS = async (osId, osNumero, clienteNome, pecasUtilizadas) => {
   if (!pecasUtilizadas || pecasUtilizadas.length === 0) return;
 
-  await ensureAuthSession();
+  const userInfo = await getCurrentUserInfo();
   const pecas = await getEstoqueVolante();
   const falhas = [];
 
   for (const pu of pecasUtilizadas) {
     const idx = pecas.findIndex(item => String(item.id) === String(pu.id) || item.codigo === pu.codigo);
     if (idx !== -1) {
+      const peca = pecas[idx];
       const qtdUsada = Math.max(1, parseInt(pu.qtdUtilizada, 10) || 1);
-      const novaQtd = Math.max(0, pecas[idx].quantidade - qtdUsada);
+      const novaQtd = Math.max(0, peca.quantidade - qtdUsada);
 
       const { error } = await supabase
         .from('produtos')
@@ -178,25 +213,30 @@ export const darBaixaPecasOS = async (osNumero, clienteNome, pecasUtilizadas) =>
           qtd_estoque: novaQtd,
           updated_at: new Date().toISOString()
         })
-        .eq('id_produtos', pecas[idx].id);
+        .eq('id_produtos', peca.id);
 
       if (error) {
-        falhas.push(`${pecas[idx].nome}: ${error.message}`);
+        falhas.push(`${peca.nome}: ${error.message}`);
         continue;
       }
 
-      await registrarHistorico(
-        'baixa_os',
-        pecas[idx].nome,
-        qtdUsada,
-        `Consumo na OS #${osNumero || 'S/N'} (${clienteNome || 'Cliente'})`,
-        pecas[idx].id
-      );
+      try {
+        await registrarMovimentacaoKardex({
+          produtoId: peca.id,
+          osChamadoId: osId || null,
+          tipoMovimentacao: 'Saída OS Técnico',
+          quantidade: qtdUsada,
+          valorUnitario: peca.precoUnitario,
+          observacao: `[App Técnico - ${userInfo.nome}] Consumo na OS #${osNumero || 'S/N'} (${clienteNome || 'Cliente'})`
+        });
+      } catch (kardexErr) {
+        falhas.push(`${peca.nome} (Kardex): ${kardexErr.message}`);
+      }
     }
   }
 
   if (falhas.length > 0) {
-    throw new Error(`OS concluída, mas houve falha na baixa de estoque: ${falhas.join('; ')}`);
+    throw new Error(`OS concluída, mas houve falha na baixa/Kardex: ${falhas.join('; ')}`);
   }
 };
 
@@ -228,13 +268,13 @@ export const getSolicitacoesReposicao = async () => {
 };
 
 export const criarSolicitacaoReposicao = async (pecaId, pecaNome, qtdSolicitada, observacao = '') => {
-  const userId = await getCurrentUserId();
+  const userInfo = await getCurrentUserInfo();
   const qtd = Math.max(1, parseInt(qtdSolicitada, 10) || 1);
 
   const { data, error } = await supabase
     .from('maleta_solicitacoes_reposicao')
     .insert({
-      tecnico_id: userId,
+      tecnico_id: userInfo.id,
       produto_id: pecaId ? String(pecaId) : null,
       peca_nome: pecaNome,
       qtd_solicitada: qtd,
@@ -250,14 +290,6 @@ export const criarSolicitacaoReposicao = async (pecaId, pecaNome, qtdSolicitada,
     }
     throw new Error(error.message || 'Erro ao salvar solicitação de reposição no Supabase.');
   }
-
-  await registrarHistorico(
-    'solicitacao',
-    pecaNome,
-    qtd,
-    `Solicitação de reposição para almoxarifado ${observacao ? `("${observacao.trim()}")` : ''}`,
-    pecaId
-  );
 
   return {
     id: data.id,

@@ -58,7 +58,7 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
       let baixaWarning = '';
       if (pecasUtilizadas && pecasUtilizadas.length > 0) {
         try {
-          await darBaixaPecasOS(osMeta.numero_os, osMeta.clienteNome, pecasUtilizadas);
+          await darBaixaPecasOS(osId, osMeta.numero_os, osMeta.clienteNome, pecasUtilizadas);
         } catch (baixaErr) {
           baixaWarning = baixaErr.message || 'Falha ao dar baixa automática em uma ou mais peças.';
         }
