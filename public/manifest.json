@@ -3,8 +3,8 @@
   "name": "Raupp ERP - App do Técnico",
   "icons": [
     {
-      "src": "/favicon.svg",
-      "type": "image/svg+xml",
+      "src": "/assets/aistudio/image_a5548b19.png",
+      "type": "image/png",
       "sizes": "192x192"
     }
   ],
