@@ -85,9 +85,11 @@ function TechnicalApp() {
 
   if (authLoading) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
-        <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: '#00a2e8' }}></i>
-        <p style={{ marginTop: '12px', fontWeight: 500 }}>Verificando sessão...</p>
+      <div className="login-shell">
+        <div style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
+          <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: 'var(--brand-blue)' }}></i>
+          <p style={{ marginTop: '12px', fontSize: '0.9rem' }}>Verificando sessão...</p>
+        </div>
       </div>
     );
   }
@@ -107,10 +109,6 @@ function TechnicalApp() {
 
   return (
     <div className="app-container">
-      {/* Ambient Background */}
-      <div className="bg-decor bg-decor-1"></div>
-      <div className="bg-decor bg-decor-2"></div>
-
       <Header user={user} onRefresh={loadData} onLogout={handleLogout} />
 
       <TabNav
@@ -134,22 +132,22 @@ function TechnicalApp() {
         />
       )}
 
-      <main style={{ minHeight: '300px', position: 'relative', zIndex: 10 }}>
+      <main className="app-main">
         {currentTab === 'maleta' ? (
           <TechMaleta showToast={showToast} onInventoryChange={updateMaletaMetrics} />
         ) : currentTab === 'clientes' ? (
           <ClientList parceiros={parceiros} loading={loadingParceiros} selectedCity={selectedCity} />
         ) : dataLoading ? (
-          <div style={{ textAlign: 'center', padding: '50px 20px', color: '#94a3b8' }}>
-            <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: '#00a2e8' }}></i>
-            <p style={{ marginTop: '12px', fontWeight: 500 }}>Carregando Ordens de Serviço...</p>
+          <div className="state-placeholder">
+            <i className="fa-solid fa-spinner fa-spin" style={{ color: 'var(--brand-blue)' }}></i>
+            <p>Carregando Ordens de Serviço...</p>
           </div>
         ) : filteredList.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8' }}>
-            <i className="fa-solid fa-folder-open fa-3x" style={{ opacity: 0.5 }}></i>
-            <p style={{ marginTop: '12px', fontWeight: 500 }}>
+          <div className="state-placeholder">
+            <i className="fa-solid fa-folder-open"></i>
+            <p>
               {selectedCity
-                ? `Nenhuma Ordem de Serviço na cidade de ${selectedCity} nesta aba.`
+                ? `Nenhuma Ordem de Serviço em ${selectedCity} nesta aba.`
                 : 'Nenhuma Ordem de Serviço nesta aba.'}
             </p>
           </div>

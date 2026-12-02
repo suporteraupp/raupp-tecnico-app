@@ -11,6 +11,9 @@ import { OsChecklistSection } from './OsChecklistSection';
 
 export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   const canvasRef = useRef(null);
+  const signatureDataRef = useRef(null);
+
+  const [step, setStep] = useState(1); // 1: Checklist, 2: Laudo & Peças, 3: Assinatura
   const [laudo, setLaudo] = useState('');
   const [contadorPb, setContadorPb] = useState('');
   const [contadorCor, setContadorCor] = useState('');
@@ -18,16 +21,26 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   const [hasSignature, setHasSignature] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // Estados para Peças da Maleta
+  // Peças da Maleta
   const [estoqueVolante, setEstoqueVolante] = useState([]);
   const [selectedPecaId, setSelectedPecaId] = useState('');
   const [qtdPecaUsada, setQtdPecaUsada] = useState('1');
   const [pecasUtilizadas, setPecasUtilizadas] = useState([]);
   const [showAllModels, setShowAllModels] = useState(false);
 
-  // Estado do Checklist Técnico (7 categorias, 20 itens + observações)
+  // Checklist Técnico (7 categorias, 20 itens + observações)
   const [checklistData, setChecklistData] = useState(() => createInitialChecklistData());
   const [expandedCategories, setExpandedCategories] = useState({ 0: true });
+
+  const checklistStats = useMemo(
+    () => getChecklistStats(checklistData.checklist),
+    [checklistData.checklist]
+  );
+
+  const printerInfo = useMemo(
+    () => extractPrinterInfo(os?.equipamento || {}, os || {}),
+    [os]
+  );
 
   const handleToggleCategory = (catIdx) => {
     setExpandedCategories(prev => ({ ...prev, [catIdx]: !prev[catIdx] }));
@@ -66,11 +79,6 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   const handleChangeChecklistObs = (value) => {
     setChecklistData(prev => ({ ...prev, observacoes: value }));
   };
-
-  const printerInfo = useMemo(
-    () => extractPrinterInfo(os?.equipamento || {}, os || {}),
-    [os]
-  );
 
   useEffect(() => {
     let active = true;
@@ -159,31 +167,21 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
 
     setSelectedPecaId('');
     setQtdPecaUsada('1');
-    showToast(`Peça "${pecaObj.nome}" adicionada à Ordem de Serviço!`, 'info');
+    showToast(`Peça "${pecaObj.nome}" adicionada à OS.`, 'info');
   };
 
   const handleRemovePecaOS = (id) => {
     setPecasUtilizadas(prev => prev.filter(p => String(p.id) !== String(id)));
   };
 
-  const resizeCanvas = useCallback(() => {
+  const initCanvas = useCallback(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !canvas.parentElement) return;
     const rect = canvas.parentElement.getBoundingClientRect();
-
-    let tempImgData = null;
-    const oldWidth = canvas.width;
-    const oldHeight = canvas.height;
-    if (oldWidth > 0 && oldHeight > 0) {
-      try {
-        tempImgData = canvas.toDataURL('image/png');
-      } catch {
-        tempImgData = null;
-      }
-    }
+    if (rect.width <= 0) return;
 
     canvas.width = rect.width;
-    canvas.height = 160;
+    canvas.height = 170;
 
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
@@ -193,32 +191,34 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (tempImgData && hasSignature) {
+    if (signatureDataRef.current) {
       const img = new Image();
       img.onload = () => {
-        ctx.drawImage(img, 0, 0);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       };
-      img.src = tempImgData;
+      img.src = signatureDataRef.current;
     }
-  }, [hasSignature]);
+  }, []);
 
   useEffect(() => {
-    if (canvasRef.current) {
-      resizeCanvas();
-    }
+    if (step !== 3) return;
+    const rafId = requestAnimationFrame(() => initCanvas());
 
     const handleResize = () => {
       if (canvasRef.current && canvasRef.current.parentElement) {
         const rect = canvasRef.current.parentElement.getBoundingClientRect();
         if (rect.width > 0 && canvasRef.current.width !== rect.width) {
-          resizeCanvas();
+          initCanvas();
         }
       }
     };
 
     window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, [resizeCanvas]);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [step, initCanvas]);
 
   const getPos = (e) => {
     const canvas = canvasRef.current;
@@ -259,30 +259,68 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   };
 
   const handleEnd = () => {
+    if (isDrawing && canvasRef.current && hasSignature) {
+      try {
+        signatureDataRef.current = canvasRef.current.toDataURL('image/png');
+      } catch {
+        // ignore canvas export failure
+      }
+    }
     setIsDrawing(false);
   };
 
   const clearCanvas = () => {
     const canvas = canvasRef.current;
+    signatureDataRef.current = null;
+    setHasSignature(false);
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    setHasSignature(false);
+  };
+
+  const handleNextStep = () => {
+    if (step === 1) {
+      if (checklistStats.pendentes > 0) {
+        const firstPendingIdx = checklistData.checklist.findIndex(cat =>
+          cat.itens.some(item => item.status === 'pendente')
+        );
+        if (firstPendingIdx !== -1) {
+          setExpandedCategories(prev => ({ ...prev, [firstPendingIdx]: true }));
+          const catName = checklistData.checklist[firstPendingIdx].categoria;
+          showToast(
+            `Faltam ${checklistStats.pendentes} item(ns) no checklist (${catName}).`,
+            'warning'
+          );
+          return;
+        }
+      }
+      setStep(2);
+      return;
+    }
+
+    if (step === 2) {
+      if (!laudo.trim()) {
+        showToast('Descreva o laudo técnico antes de avançar.', 'warning');
+        return;
+      }
+      setStep(3);
+    }
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const checklistStats = getChecklistStats(checklistData.checklist);
+
     if (checklistStats.pendentes > 0) {
       const firstPendingIdx = checklistData.checklist.findIndex(cat =>
         cat.itens.some(item => item.status === 'pendente')
       );
+      setStep(1);
       if (firstPendingIdx !== -1) {
         setExpandedCategories(prev => ({ ...prev, [firstPendingIdx]: true }));
         const catName = checklistData.checklist[firstPendingIdx].categoria;
         showToast(
-          `Faltam ${checklistStats.pendentes} item(ns) no checklist (ex.: ${catName}).`,
+          `Faltam ${checklistStats.pendentes} item(ns) no checklist (${catName}).`,
           'warning'
         );
       } else {
@@ -292,16 +330,20 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
     }
 
     if (!laudo.trim()) {
+      setStep(2);
       showToast('Por favor, descreva o laudo técnico do atendimento.', 'warning');
       return;
     }
-    if (!hasSignature) {
-      showToast('Por favor, solicite a assinatura do cliente no celular.', 'warning');
+
+    const signatureBase64 = canvasRef.current && hasSignature
+      ? canvasRef.current.toDataURL('image/png')
+      : signatureDataRef.current;
+
+    if (!hasSignature || !signatureBase64) {
+      setStep(3);
+      showToast('Solicite a assinatura do cliente antes de concluir.', 'warning');
       return;
     }
-
-    const canvas = canvasRef.current;
-    const signatureBase64 = canvas.toDataURL('image/png');
 
     try {
       setLoading(true);
@@ -351,259 +393,350 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
     }
   };
 
+  const clienteNome = os?.parceiro?.nome_principal || os?.solicitante_nome || '';
+  const step1Done = checklistStats.pendentes === 0;
+  const step2Done = laudo.trim().length > 0;
+  const step3Done = hasSignature;
+
   return (
     <div className="modal-backdrop">
-      <div className="modal-card" style={{ maxWidth: '540px' }}>
-        <div className="modal-title-row">
-          <h3 className="modal-title">
-            <i className="fa-solid fa-signature" style={{ color: '#60a5fa', marginRight: '8px' }}></i>
-            Finalizar Ordem de Serviço {os?.numero_os ? `#${os.numero_os}` : ''}
-          </h3>
-          <button className="modal-close-icon" onClick={onClose}>&times;</button>
+      <div className="modal-card">
+        {/* Cabeçalho fixo */}
+        <div className="modal-header">
+          <div>
+            <h3 className="modal-title">
+              Concluir OS {os?.numero_os ? `#${os.numero_os}` : ''}
+            </h3>
+            <p className="modal-subtitle">
+              {[clienteNome, printerInfo.fullPrinterName].filter(Boolean).join(' · ')}
+            </p>
+          </div>
+          <button type="button" className="modal-close-icon" onClick={onClose} aria-label="Fechar">
+            &times;
+          </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
-          <OsChecklistSection
-            checklistData={checklistData}
-            expandedCategories={expandedCategories}
-            onToggleCategory={handleToggleCategory}
-            onSetItemStatus={handleSetItemStatus}
-            onMarkCategoryOk={handleMarkCategoryOk}
-            onChangeObservacoes={handleChangeChecklistObs}
-          />
+        {/* Navegação em 3 etapas limpas */}
+        <div className="wizard-steps" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={step === 1}
+            onClick={() => setStep(1)}
+            className={`wizard-step-btn ${step === 1 ? 'active' : ''} ${step1Done ? 'done' : ''}`}
+          >
+            <span className="wizard-step-num">
+              {step1Done ? <i className="fa-solid fa-check"></i> : '1'}
+            </span>
+            <span className="wizard-step-label">Checklist</span>
+          </button>
 
-          <div className="form-group-field">
-            <label className="form-label-styled">Laudo Técnico / Solução Aplicada *</label>
-            <textarea
-              className="input-styled"
-              rows="3"
-              placeholder="Descreva testes executados, causa do defeito e solução..."
-              value={laudo}
-              onChange={(e) => setLaudo(e.target.value)}
-              required
-            ></textarea>
-          </div>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={step === 2}
+            onClick={() => setStep(2)}
+            className={`wizard-step-btn ${step === 2 ? 'active' : ''} ${step2Done ? 'done' : ''}`}
+          >
+            <span className="wizard-step-num">
+              {step2Done ? <i className="fa-solid fa-check"></i> : '2'}
+            </span>
+            <span className="wizard-step-label">Laudo & Peças</span>
+          </button>
 
-          {/* Seção de Peças & Suprimentos Separados por Modelo da Impressora */}
-          <div className="form-group-field" style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '12px', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
-              <label className="form-label-styled" style={{ display: 'flex', alignItems: 'center', gap: '6px', margin: 0 }}>
-                <i className="fa-solid fa-briefcase" style={{ color: '#00a2e8' }}></i>
-                Suprimentos / Peças Utilizadas
-              </label>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={step === 3}
+            onClick={() => setStep(3)}
+            className={`wizard-step-btn ${step === 3 ? 'active' : ''} ${step3Done ? 'done' : ''}`}
+          >
+            <span className="wizard-step-num">
+              {step3Done ? <i className="fa-solid fa-check"></i> : '3'}
+            </span>
+            <span className="wizard-step-label">Assinatura</span>
+          </button>
+        </div>
 
-              {hasExactMatches && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowAllModels(prev => !prev);
-                    setSelectedPecaId('');
-                  }}
-                  style={{
-                    background: showingOnlyCompatible ? 'rgba(16, 185, 129, 0.16)' : 'rgba(56, 189, 248, 0.14)',
-                    border: `1px solid ${showingOnlyCompatible ? 'rgba(16, 185, 129, 0.4)' : 'rgba(56, 189, 248, 0.35)'}`,
-                    color: showingOnlyCompatible ? '#34d399' : '#38bdf8',
-                    padding: '3px 9px',
-                    borderRadius: '10px',
-                    fontSize: '0.7rem',
-                    fontWeight: 700,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {showingOnlyCompatible
-                    ? `Somente ${printerInfo.fullPrinterName} (${compatibleItems.length}) • Ver todos`
-                    : `Filtrar p/ ${printerInfo.fullPrinterName} (${compatibleItems.length})`}
-                </button>
-              )}
-            </div>
+        {/* Corpo rolável da etapa ativa */}
+        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+          <div className="modal-body">
+            {step === 1 && (
+              <OsChecklistSection
+                checklistData={checklistData}
+                expandedCategories={expandedCategories}
+                onToggleCategory={handleToggleCategory}
+                onSetItemStatus={handleSetItemStatus}
+                onMarkCategoryOk={handleMarkCategoryOk}
+                onChangeObservacoes={handleChangeChecklistObs}
+              />
+            )}
 
-            {printerInfo.fullPrinterName && (
-              <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <i className="fa-solid fa-print" style={{ color: '#38bdf8' }}></i>
-                <span>Equipamento da OS: <strong style={{ color: '#e2e8f0' }}>{printerInfo.fullPrinterName}</strong></span>
+            {step === 2 && (
+              <div>
+                <div className="form-group-field">
+                  <label className="form-label-styled">Laudo Técnico / Solução Aplicada *</label>
+                  <textarea
+                    className="input-styled"
+                    rows="4"
+                    placeholder="Descreva os testes executados, a causa do problema e a solução aplicada..."
+                    value={laudo}
+                    onChange={(e) => setLaudo(e.target.value)}
+                  />
+                </div>
+
+                {/* Peças / Suprimentos */}
+                <div className="form-group-field">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
+                    <label className="form-label-styled" style={{ margin: 0 }}>
+                      Suprimentos / Peças Utilizadas
+                    </label>
+
+                    {hasExactMatches && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAllModels(prev => !prev);
+                          setSelectedPecaId('');
+                        }}
+                        className="btn-text-toggle"
+                        style={{ minHeight: '30px', padding: '2px 9px', fontSize: '0.74rem' }}
+                      >
+                        {showingOnlyCompatible
+                          ? `Compatíveis (${compatibleItems.length}) · Ver todos`
+                          : `Filtrar compatíveis (${compatibleItems.length})`}
+                      </button>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    <select
+                      className="input-styled"
+                      style={{ flex: '3 1 200px' }}
+                      value={selectedPecaId}
+                      onChange={(e) => setSelectedPecaId(e.target.value)}
+                    >
+                      <option value="">
+                        {showingOnlyCompatible
+                          ? `Selecionar compatível com ${printerInfo.fullPrinterName} (${compatibleItems.length})`
+                          : 'Selecionar peça ou suprimento da maleta'}
+                      </option>
+
+                      {compatibleItems.length > 0 && (
+                        <optgroup label={`Compatíveis com ${printerInfo.fullPrinterName}`}>
+                          {compatibleItems.map(p => (
+                            <option key={p.id} value={String(p.id)}>
+                              {p.nome} [{p.codigo}] ({p.quantidade} {p.unidade})
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
+
+                      {!showingOnlyCompatible && sameBrandGroups.map(group => (
+                        <optgroup key={group.key} label={`${group.label} (mesma marca)`}>
+                          {group.items.map(p => (
+                            <option key={p.id} value={String(p.id)}>
+                              {p.nome} [{p.codigo}] ({p.quantidade} {p.unidade})
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+
+                      {!showingOnlyCompatible && otherGroups.map(group => (
+                        <optgroup key={group.key} label={group.label}>
+                          {group.items.map(p => (
+                            <option key={p.id} value={String(p.id)}>
+                              {p.nome} [{p.codigo}] ({p.quantidade} {p.unidade})
+                            </option>
+                          ))}
+                        </optgroup>
+                      ))}
+                    </select>
+
+                    <div style={{ display: 'flex', gap: '6px', flex: '1 1 110px' }}>
+                      <input
+                        type="number"
+                        className="input-styled tabular-nums"
+                        style={{ textAlign: 'center' }}
+                        value={qtdPecaUsada}
+                        onChange={(e) => setQtdPecaUsada(e.target.value)}
+                        min="1"
+                        aria-label="Quantidade"
+                      />
+                      <button
+                        type="button"
+                        className="btn-mobile btn-primary"
+                        onClick={handleAddPecaOS}
+                        style={{ padding: '0 14px' }}
+                        title="Adicionar peça à OS"
+                      >
+                        <i className="fa-solid fa-plus"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  {pecasUtilizadas.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px' }}>
+                      {pecasUtilizadas.map(p => (
+                        <div key={p.id} className="selected-part-row">
+                          <span style={{ color: 'var(--text-primary)', fontWeight: 500 }}>
+                            <strong className="tabular-nums">{p.qtdUtilizada}x</strong> {p.nome}{' '}
+                            <span style={{ color: 'var(--text-muted)', fontSize: '0.74rem' }}>[{p.codigo}]</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleRemovePecaOS(p.id)}
+                            className="icon-btn icon-btn-danger"
+                            style={{ width: '32px', height: '32px' }}
+                            title="Remover peça"
+                          >
+                            <i className="fa-solid fa-trash-can"></i>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Contadores */}
+                <div className="form-row-responsive">
+                  <div className="form-group-field" style={{ marginBottom: 0 }}>
+                    <label className="form-label-styled">Contador P&B Atual</label>
+                    <input
+                      type="number"
+                      className="input-styled tabular-nums"
+                      placeholder="Ex: 15420"
+                      value={contadorPb}
+                      onChange={(e) => setContadorPb(e.target.value)}
+                      min="0"
+                    />
+                  </div>
+                  <div className="form-group-field" style={{ marginBottom: 0 }}>
+                    <label className="form-label-styled">Contador Color Atual</label>
+                    <input
+                      type="number"
+                      className="input-styled tabular-nums"
+                      placeholder="Ex: 3200"
+                      value={contadorCor}
+                      onChange={(e) => setContadorCor(e.target.value)}
+                      min="0"
+                    />
+                  </div>
+                </div>
               </div>
             )}
 
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
-              <select
-                className="input-styled"
-                style={{ flex: '3 1 180px', fontSize: '0.8rem' }}
-                value={selectedPecaId}
-                onChange={(e) => setSelectedPecaId(e.target.value)}
-              >
-                <option value="">
-                  {showingOnlyCompatible
-                    ? `-- Selecionar suprimento compatível (${compatibleItems.length}) --`
-                    : '-- Selecionar suprimento por modelo --'}
-                </option>
+            {step === 3 && (
+              <div>
+                {/* Resumo conciso antes da assinatura */}
+                <div className="closing-summary-box">
+                  <div className="closing-summary-row">
+                    <span>Checklist técnico</span>
+                    <strong style={{ color: step1Done ? 'var(--status-success)' : 'var(--status-warning)' }}>
+                      {checklistStats.avaliados}/{checklistStats.total} avaliados
+                      {checklistStats.atencao > 0 ? ` (${checklistStats.atencao} atenção)` : ''}
+                    </strong>
+                  </div>
+                  <div className="closing-summary-row">
+                    <span>Peças da maleta</span>
+                    <strong>
+                      {pecasUtilizadas.length === 0
+                        ? 'Nenhuma'
+                        : `${pecasUtilizadas.reduce((acc, p) => acc + p.qtdUtilizada, 0)} unid (${pecasUtilizadas.length} item)`}
+                    </strong>
+                  </div>
+                  {(contadorPb || contadorCor) && (
+                    <div className="closing-summary-row">
+                      <span>Contadores</span>
+                      <strong>
+                        {[contadorPb ? `P&B ${contadorPb}` : '', contadorCor ? `Color ${contadorCor}` : '']
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </strong>
+                    </div>
+                  )}
+                </div>
 
-                {compatibleItems.length > 0 && (
-                  <optgroup label={`★ Compatíveis com ${printerInfo.fullPrinterName}`}>
-                    {compatibleItems.map(p => (
-                      <option key={p.id} value={String(p.id)}>
-                        {p.nome} [{p.codigo}] (Disp: {p.quantidade} {p.unidade})
-                      </option>
-                    ))}
-                  </optgroup>
-                )}
-
-                {!showingOnlyCompatible && sameBrandGroups.map(group => (
-                  <optgroup key={group.key} label={`${group.label} (mesma marca)`}>
-                    {group.items.map(p => (
-                      <option key={p.id} value={String(p.id)}>
-                        {p.nome} [{p.codigo}] (Disp: {p.quantidade} {p.unidade})
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-
-                {!showingOnlyCompatible && otherGroups.map(group => (
-                  <optgroup key={group.key} label={group.label}>
-                    {group.items.map(p => (
-                      <option key={p.id} value={String(p.id)}>
-                        {p.nome} [{p.codigo}] (Disp: {p.quantidade} {p.unidade})
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-
-              <div style={{ display: 'flex', gap: '6px', flex: '1 1 100px' }}>
-                <input
-                  type="number"
-                  className="input-styled"
-                  style={{ flex: 1, textAlign: 'center', fontSize: '0.8rem' }}
-                  value={qtdPecaUsada}
-                  onChange={(e) => setQtdPecaUsada(e.target.value)}
-                  min="1"
-                />
-
-                <button
-                  type="button"
-                  className="btn-mobile"
-                  onClick={handleAddPecaOS}
-                  style={{ background: '#00a2e8', color: '#fff', padding: '0 14px' }}
-                  title="Adicionar à OS"
-                >
-                  <i className="fa-solid fa-plus"></i>
-                </button>
-              </div>
-            </div>
-
-            {/* Lista de Peças Selecionadas */}
-            {pecasUtilizadas.length > 0 && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '10px' }}>
-                {pecasUtilizadas.map(p => (
-                  <div
-                    key={p.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      background: 'rgba(0, 162, 232, 0.12)',
-                      border: '1px solid rgba(0, 162, 232, 0.25)',
-                      padding: '6px 10px',
-                      borderRadius: '8px',
-                      fontSize: '0.78rem'
-                    }}
-                  >
-                    <span style={{ color: '#f8fafc', fontWeight: '600' }}>
-                      {p.qtdUtilizada}x {p.nome} <span style={{ color: '#94a3b8', fontSize: '0.7rem' }}>[{p.codigo}]</span>
-                    </span>
+                <div className="form-group-field" style={{ marginBottom: 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                    <label className="form-label-styled" style={{ margin: 0 }}>
+                      Assinatura do Cliente *
+                    </label>
                     <button
                       type="button"
-                      onClick={() => handleRemovePecaOS(p.id)}
-                      style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer' }}
+                      className="btn-text-toggle"
+                      onClick={clearCanvas}
+                      style={{ minHeight: '30px', padding: '2px 9px', fontSize: '0.74rem' }}
                     >
-                      <i className="fa-solid fa-trash-can"></i>
+                      <i className="fa-solid fa-eraser"></i>
+                      Limpar
                     </button>
                   </div>
-                ))}
+
+                  <div className="signature-box">
+                    <canvas
+                      ref={canvasRef}
+                      className="signature-canvas-element"
+                      onTouchStart={handleStart}
+                      onTouchMove={handleMove}
+                      onTouchEnd={handleEnd}
+                      onMouseDown={handleStart}
+                      onMouseMove={handleMove}
+                      onMouseUp={handleEnd}
+                      onMouseLeave={handleEnd}
+                    />
+                  </div>
+                  <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                    Peça ao responsável para assinar no espaço branco acima.
+                  </p>
+                </div>
               </div>
             )}
           </div>
 
-          <div className="form-row-responsive">
-            <div className="form-group-field">
-              <label className="form-label-styled">Contador P&B Atual</label>
-              <input
-                type="number"
-                className="input-styled"
-                placeholder="Ex: 15420"
-                value={contadorPb}
-                onChange={(e) => setContadorPb(e.target.value)}
-                min="0"
-              />
-            </div>
-            <div className="form-group-field">
-              <label className="form-label-styled">Contador Color Atual</label>
-              <input
-                type="number"
-                className="input-styled"
-                placeholder="Ex: 3200"
-                value={contadorCor}
-                onChange={(e) => setContadorCor(e.target.value)}
-                min="0"
-              />
-            </div>
-          </div>
+          {/* Rodapé fixo com navegação clara */}
+          <div className="modal-footer">
+            {step === 1 ? (
+              <button type="button" className="btn-mobile btn-ghost" onClick={onClose}>
+                Cancelar
+              </button>
+            ) : (
+              <button type="button" className="btn-mobile btn-secondary" onClick={() => setStep(step - 1)}>
+                <i className="fa-solid fa-arrow-left"></i>
+                Voltar
+              </button>
+            )}
 
-          <div className="form-group-field">
-            <label className="form-label-styled">
-              <i className="fa-solid fa-pen-nib" style={{ marginRight: '6px' }}></i>
-              Assinatura do Cliente no Celular *
-            </label>
-            <div className="signature-box">
-              <canvas
-                ref={canvasRef}
-                className="signature-canvas-element"
-                onTouchStart={handleStart}
-                onTouchMove={handleMove}
-                onTouchEnd={handleEnd}
-                onMouseDown={handleStart}
-                onMouseMove={handleMove}
-                onMouseUp={handleEnd}
-                onMouseLeave={handleEnd}
-              ></canvas>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px' }}>
+            {step < 3 ? (
               <button
                 type="button"
-                className="btn-mobile"
-                onClick={clearCanvas}
-                style={{ background: 'rgba(239, 68, 68, 0.2)', color: '#f87171', border: '1px solid rgba(248, 113, 113, 0.3)', padding: '4px 12px' }}
+                className="btn-mobile btn-primary"
+                onClick={handleNextStep}
+                style={{ flex: 1, maxWidth: '240px' }}
               >
-                <i className="fa-solid fa-eraser"></i> Limpar Assinatura
+                <span>{step === 1 ? 'Avançar para Laudo' : 'Avançar para Assinatura'}</span>
+                <i className="fa-solid fa-arrow-right"></i>
               </button>
-              <span style={{ fontSize: '0.75rem', color: '#94a3b8', alignSelf: 'center' }}>Desenhe com o dedo acima</span>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: '10px', marginTop: '20px' }}>
-            <button
-              type="button"
-              className="btn-mobile"
-              onClick={onClose}
-              style={{ flex: 1, background: 'rgba(148, 163, 184, 0.2)', color: '#cbd5e1' }}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="btn-mobile btn-complete"
-              disabled={loading}
-              style={{ flex: 2 }}
-            >
-              {loading ? (
-                <>
-                  <i className="fa-solid fa-spinner fa-spin"></i> Concluindo...
-                </>
-              ) : (
-                <>
-                  <i className="fa-solid fa-check"></i> Concluir OS
-                </>
-              )}
-            </button>
+            ) : (
+              <button
+                type="submit"
+                className="btn-mobile btn-complete"
+                disabled={loading}
+                style={{ flex: 1, maxWidth: '240px' }}
+              >
+                {loading ? (
+                  <>
+                    <i className="fa-solid fa-spinner fa-spin"></i>
+                    Concluindo...
+                  </>
+                ) : (
+                  <>
+                    <i className="fa-solid fa-check"></i>
+                    Concluir OS
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </form>
       </div>

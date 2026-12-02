@@ -1,13 +1,9 @@
 import React from 'react';
 
 export function Header({ user, onRefresh, onLogout }) {
-  const handleLogout = () => {
-    onLogout();
-  };
-
   return (
     <header className="app-header">
-      <div className="header-title-area">
+      <div className="header-brand">
         <div className="logo-wrapper">
           <img
             src="/assets/logo.png"
@@ -15,36 +11,31 @@ export function Header({ user, onRefresh, onLogout }) {
             className="logo-img"
           />
         </div>
-        <div>
+        <div className="header-text">
           <h1 className="header-app-name">App do Técnico</h1>
-          <span className="header-tech-badge">
-            <span className="status-dot-live"></span>
+          <span className="header-tech-name">
             {user?.nome || 'Técnico em Campo'}
           </span>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '8px' }}>
+      <div className="header-actions">
         <button
+          type="button"
           onClick={onRefresh}
-          className="btn-mobile btn-call"
-          style={{ padding: '9px 13px', fontSize: '0.9rem' }}
+          className="icon-btn"
           title="Atualizar Chamados"
+          aria-label="Atualizar Chamados"
         >
           <i className="fa-solid fa-rotate"></i>
         </button>
 
         <button
-          onClick={handleLogout}
-          className="btn-mobile"
-          style={{
-            padding: '9px 13px',
-            fontSize: '0.9rem',
-            background: 'rgba(244, 63, 94, 0.15)',
-            color: '#fb7185',
-            border: '1px solid rgba(244, 63, 94, 0.3)'
-          }}
+          type="button"
+          onClick={onLogout}
+          className="icon-btn icon-btn-danger"
           title="Sair"
+          aria-label="Sair"
         >
           <i className="fa-solid fa-right-from-bracket"></i>
         </button>
