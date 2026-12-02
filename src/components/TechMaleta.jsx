@@ -8,7 +8,7 @@ import {
   getSolicitacoesReposicao
 } from '../services/supabase/produtosService';
 
-export function TechMaleta({ showToast }) {
+export function TechMaleta({ showToast, onInventoryChange }) {
   const [estoque, setEstoque] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('todos');
@@ -38,20 +38,44 @@ export function TechMaleta({ showToast }) {
 
   const carregarDados = useCallback(async () => {
     try {
-      const items = await getEstoqueVolante();
+      const [items, hist, solic] = await Promise.all([
+        getEstoqueVolante(),
+        getHistoricoMovimentacoes(),
+        getSolicitacoesReposicao()
+      ]);
       setEstoque(items);
-      const hist = await getHistoricoMovimentacoes();
       setHistorico(hist);
-      const solic = await getSolicitacoesReposicao();
       setSolicitacoes(solic);
+      if (onInventoryChange) {
+        onInventoryChange(items);
+      }
     } catch (err) {
       console.warn('Erro ao carregar dados da maleta:', err);
     }
-  }, []);
+  }, [onInventoryChange]);
 
   useEffect(() => {
-    carregarDados();
-  }, [carregarDados]);
+    let active = true;
+    async function init() {
+      try {
+        const [items, hist, solic] = await Promise.all([
+          getEstoqueVolante(),
+          getHistoricoMovimentacoes(),
+          getSolicitacoesReposicao()
+        ]);
+        if (!active) return;
+        setEstoque(items);
+        setHistorico(hist);
+        setSolicitacoes(solic);
+      } catch (err) {
+        console.warn('Erro ao carregar dados da maleta:', err);
+      }
+    }
+    init();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleUpdateQtd = async (id, delta, motivo) => {
     try {
@@ -70,19 +94,23 @@ export function TechMaleta({ showToast }) {
       showToast('Por favor, informe a descrição da peça.', 'warning');
       return;
     }
-    await cadastrarNovaPeca(newPeca);
-    showToast('Nova peça adicionada à maleta do técnico!', 'success');
-    setShowAddModal(false);
-    setNewPeca({
-      codigo: '',
-      nome: '',
-      categoria: 'Toner',
-      compatibilidade: '',
-      quantidade: '2',
-      qtdMinima: '1',
-      unidade: 'unid'
-    });
-    await carregarDados();
+    try {
+      await cadastrarNovaPeca(newPeca);
+      showToast('Nova peça adicionada à maleta do técnico!', 'success');
+      setShowAddModal(false);
+      setNewPeca({
+        codigo: '',
+        nome: '',
+        categoria: 'Toner',
+        compatibilidade: '',
+        quantidade: '2',
+        qtdMinima: '1',
+        unidade: 'unid'
+      });
+      await carregarDados();
+    } catch (err) {
+      showToast(err.message || 'Erro ao cadastrar peça.', 'error');
+    }
   };
 
   const handleSendSolicitacao = async (e) => {
@@ -92,20 +120,24 @@ export function TechMaleta({ showToast }) {
       return;
     }
 
-    const peca = estoque.find(p => p.id === solicitarData.pecaId);
+    const peca = estoque.find(p => String(p.id) === String(solicitarData.pecaId));
     if (!peca) return;
 
-    await criarSolicitacaoReposicao(
-      peca.id,
-      peca.nome,
-      solicitarData.quantidade,
-      solicitarData.observacao
-    );
+    try {
+      await criarSolicitacaoReposicao(
+        peca.id,
+        peca.nome,
+        solicitarData.quantidade,
+        solicitarData.observacao
+      );
 
-    showToast(`Solicitação de ${solicitarData.quantidade}x ${peca.nome} enviada ao almoxarifado!`, 'success');
-    setShowReposicaoModal(false);
-    setSolicitarData({ pecaId: '', quantidade: '1', observacao: '' });
-    await carregarDados();
+      showToast(`Solicitação de ${solicitarData.quantidade}x ${peca.nome} enviada ao almoxarifado!`, 'success');
+      setShowReposicaoModal(false);
+      setSolicitarData({ pecaId: '', quantidade: '1', observacao: '' });
+      await carregarDados();
+    } catch (err) {
+      showToast(err.message || 'Erro ao registrar solicitação.', 'error');
+    }
   };
 
   // Filtragem

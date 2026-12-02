@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import { extractPartnerCities } from '../domain/parceiros/cityExtractor';
 
 export function ClientList({ parceiros, loading, selectedCity }) {
   const [searchTerm, setSearchTerm] = useState('');
@@ -8,33 +9,38 @@ export function ClientList({ parceiros, loading, selectedCity }) {
     setExpandedId(expandedId === id ? null : id);
   };
 
-  const filteredParceiros = parceiros.filter((p) => {
-    if (selectedCity) {
-      const selCity = selectedCity.toLowerCase();
-      const mainMatch = (p.end_cidade || '').toLowerCase().includes(selCity);
-      const locMatch = Array.isArray(p.localizacoes) && p.localizacoes.some((l) => (l.end_cidade || '').toLowerCase().includes(selCity));
-      if (!mainMatch && !locMatch) return false;
-    }
-
+  const filteredParceiros = useMemo(() => {
+    const selCity = (selectedCity || '').toLowerCase();
     const term = searchTerm.toLowerCase();
-    const nome = (p.nome_principal || '').toLowerCase();
-    const fantasia = (p.nome_secundario || '').toLowerCase();
-    const doc = (p.doc_principal || '').toLowerCase();
-    const cidade = (p.end_cidade || '').toLowerCase();
-    const bairro = (p.end_bairro || '').toLowerCase();
-    const locInfo = Array.isArray(p.localizacoes)
-      ? p.localizacoes.map((l) => `${l.nome_site || ''} ${l.end_cidade || ''} ${l.end_bairro || ''} ${l.end_logradouro || ''}`).join(' ').toLowerCase()
-      : '';
 
-    return (
-      nome.includes(term) ||
-      fantasia.includes(term) ||
-      doc.includes(term) ||
-      cidade.includes(term) ||
-      bairro.includes(term) ||
-      locInfo.includes(term)
-    );
-  });
+    return parceiros.filter((p) => {
+      if (selCity) {
+        const pCities = extractPartnerCities(p);
+        const cityMatch = Array.from(pCities).some(c => c.toLowerCase().includes(selCity));
+        if (!cityMatch) return false;
+      }
+
+      if (!term) return true;
+
+      const nome = (p.nome_principal || '').toLowerCase();
+      const fantasia = (p.nome_secundario || '').toLowerCase();
+      const doc = (p.doc_principal || '').toLowerCase();
+      const cidade = (p.end_cidade || p.cidade || '').toLowerCase();
+      const bairro = (p.end_bairro || '').toLowerCase();
+      const locInfo = Array.isArray(p.localizacoes)
+        ? p.localizacoes.map((l) => `${l.nome_site || ''} ${l.end_cidade || l.cidade || ''} ${l.end_bairro || ''} ${l.end_logradouro || ''}`).join(' ').toLowerCase()
+        : '';
+
+      return (
+        nome.includes(term) ||
+        fantasia.includes(term) ||
+        doc.includes(term) ||
+        cidade.includes(term) ||
+        bairro.includes(term) ||
+        locInfo.includes(term)
+      );
+    });
+  }, [parceiros, selectedCity, searchTerm]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>

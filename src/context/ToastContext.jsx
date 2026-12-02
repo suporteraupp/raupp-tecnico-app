@@ -1,7 +1,6 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
+import { ToastContext } from './toastContextValue';
 import { Toast } from '../components/Toast';
-
-const ToastContext = createContext(null);
 
 export function ToastProvider({ children }) {
   const [toast, setToast] = useState({ message: '', type: 'info' });
@@ -20,12 +19,4 @@ export function ToastProvider({ children }) {
       {children}
     </ToastContext.Provider>
   );
-}
-
-export function useToast() {
-  const ctx = useContext(ToastContext);
-  if (!ctx) {
-    throw new Error('useToast deve ser usado dentro de um ToastProvider');
-  }
-  return ctx;
 }

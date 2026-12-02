@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { ToastProvider, useToast } from './context/ToastContext';
-import { AuthProvider, useAuth } from './context/AuthContext';
+import React, { useState, useEffect, useMemo } from 'react';
+import { ToastProvider } from './context/ToastContext';
+import { AuthProvider } from './context/AuthContext';
+import { useAuth } from './hooks/useAuth';
+import { useToast } from './hooks/useToast';
 import { useEstoqueVolante } from './hooks/useEstoqueVolante';
 import { useChamados } from './hooks/useChamados';
 
@@ -40,6 +42,11 @@ function TechnicalApp() {
     }
   }, [user, loadData]);
 
+  const filteredData = useMemo(
+    () => getFilteredData(currentTab, selectedCity),
+    [getFilteredData, currentTab, selectedCity]
+  );
+
   const handleOpenHistory = (equipamentoId, equipamentoLabel, numeroSerie) => {
     setHistoryModalData({ equipamentoId, equipamentoLabel, numeroSerie });
   };
@@ -51,19 +58,41 @@ function TechnicalApp() {
     }
   };
 
-  const handleCompleteOsSubmit = async (payload) => {
+  const handleCompleteOsSubmit = async (payload, pecasUtilizadas = []) => {
     if (!activeOsForSignature) return;
-    await completeOs(activeOsForSignature.id_os_chamados, payload);
+    const clienteNome =
+      activeOsForSignature.parceiro?.nome_principal ||
+      activeOsForSignature.solicitante_nome ||
+      'Cliente';
+
+    await completeOs(
+      activeOsForSignature.id_os_chamados,
+      payload,
+      pecasUtilizadas,
+      {
+        numero_os: activeOsForSignature.numero_os,
+        clienteNome
+      }
+    );
     setActiveOsForSignature(null);
     setCurrentTab('concluido');
   };
 
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     setSelectedCity('');
   };
 
-  if (!user && !authLoading) {
+  if (authLoading) {
+    return (
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
+        <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: '#00a2e8' }}></i>
+        <p style={{ marginTop: '12px', fontWeight: 500 }}>Verificando sessão...</p>
+      </div>
+    );
+  }
+
+  if (!user) {
     return <Login showToast={showToast} />;
   }
 
@@ -74,7 +103,7 @@ function TechnicalApp() {
     concluidos,
     filteredList,
     filteredByCityParceiros
-  } = getFilteredData(currentTab, selectedCity);
+  } = filteredData;
 
   return (
     <div className="app-container">
@@ -107,7 +136,7 @@ function TechnicalApp() {
 
       <main style={{ minHeight: '300px', position: 'relative', zIndex: 10 }}>
         {currentTab === 'maleta' ? (
-          <TechMaleta showToast={showToast} />
+          <TechMaleta showToast={showToast} onInventoryChange={updateMaletaMetrics} />
         ) : currentTab === 'clientes' ? (
           <ClientList parceiros={parceiros} loading={loadingParceiros} selectedCity={selectedCity} />
         ) : dataLoading ? (

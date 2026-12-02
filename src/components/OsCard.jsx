@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { SupplyLevelBadge } from './SupplyLevelBadge';
-import { getSerialNumber } from '../services/printwayyService';
 import { extractPrinterInfo } from '../domain/equipamentos/brandDetector';
+
+const isSafeImageSrc = (src) => {
+  if (!src || typeof src !== 'string') return false;
+  return src.startsWith('data:image/') || src.startsWith('https://');
+};
 
 export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpenHistory }) {
   const [expanded, setExpanded] = useState(currentTab === 'em_atendimento');
@@ -15,10 +18,9 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
   const prioClass = `prio-${(os.prioridade || 'normal').toLowerCase()}`;
   const numOsFormatted = os.numero_os ? `OS #${os.numero_os}` : `OS #${String(os.id_os_chamados || '').substring(0, 8).toUpperCase()}`;
 
-
-  // Telefone / Contatos
-  const foneCliente = os.solicitante_telefone || loc.contato1_fone || parceiro.contato1_fone || parceiro.doc_principal || '';
-  const foneClean = foneCliente.replace(/\D/g, '');
+  // Telefone / Contatos (sem usar CPF/CNPJ como telefone)
+  const foneCliente = os.solicitante_telefone || loc.contato1_fone || parceiro.contato1_fone || '';
+  const foneClean = String(foneCliente).replace(/\D/g, '');
   const hasPhone = foneClean.length >= 8;
   const waNumber = foneClean.startsWith('55') && foneClean.length >= 12 ? foneClean : `55${foneClean}`;
 
@@ -57,6 +59,8 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
     laudoAssinatura = parts[1] ? parts[1].trim() : null;
   }
 
+  const validSignatureSrc = isSafeImageSrc(laudoAssinatura) ? laudoAssinatura : null;
+
   const getBrandBadgeStyle = (brand = '') => {
     const b = (brand || '').toLowerCase();
     if (b.includes('hp')) return { bg: 'linear-gradient(135deg, #0096d6, #007bba)', color: '#ffffff', shadow: 'rgba(0, 150, 214, 0.4)' };
@@ -83,7 +87,6 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
             {os.prioridade === 'Alta' && '⚡ '}
             {os.prioridade || 'Normal'}
           </span>
-          <SupplyLevelBadge equipamento={equip} os={os} compact={true} />
         </div>
 
         <button
@@ -263,10 +266,7 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
             )}
           </div>
 
-          <SupplyLevelBadge equipamento={equip} os={os} />
-
           {os.solicitante_nome && (
-
             <div className="card-detail-row">
               <i className="fa-solid fa-user"></i>
               <span>Solicitante: <strong style={{ color: '#fff' }}>{os.solicitante_nome}</strong> {foneCliente ? `(${foneCliente})` : ''}</span>
@@ -280,14 +280,14 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
               </strong>
               <span style={{ color: '#f1f5f9', whiteSpace: 'pre-wrap' }}>{laudoTexto}</span>
 
-              {laudoAssinatura && (
+              {validSignatureSrc && (
                 <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed rgba(52, 211, 153, 0.3)' }}>
                   <strong style={{ color: '#60a5fa', fontSize: '0.72rem', display: 'block', textTransform: 'uppercase', marginBottom: '6px' }}>
                     <i className="fa-solid fa-signature" style={{ marginRight: '4px', color: '#60a5fa' }}></i> Assinatura Digital do Cliente:
                   </strong>
                   <div style={{ background: '#ffffff', borderRadius: '6px', padding: '6px 12px', display: 'inline-block', maxWidth: '100%' }}>
                     <img
-                      src={laudoAssinatura}
+                      src={validSignatureSrc}
                       alt="Assinatura do Cliente"
                       style={{ maxHeight: '65px', display: 'block', maxWidth: '100%', objectFit: 'contain' }}
                     />

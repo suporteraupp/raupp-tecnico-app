@@ -1,4 +1,4 @@
-import { supabase, setToken, setUser } from './client';
+import { supabase, formatAuthUser, clearLegacyAuthStorage, isSupabaseConfigured } from './client';
 
 const formatEmail = (input) => {
   const clean = (input || '').trim();
@@ -9,6 +9,10 @@ const formatEmail = (input) => {
 };
 
 export const apiLogin = async (usuario, password) => {
+  if (!isSupabaseConfigured) {
+    throw new Error('Configuração do Supabase inválida ou ausente. Verifique VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.');
+  }
+
   const cleanUsuario = (usuario || '').trim();
   const cleanPassword = (password || '').trim();
 
@@ -23,16 +27,16 @@ export const apiLogin = async (usuario, password) => {
     password: cleanPassword
   });
 
-  if (error || !data?.session) {
+  if (error || !data?.session || !data?.user) {
     const rawMsg = error?.message || '';
     let translatedMsg = 'Usuário/E-mail ou senha incorretos.';
 
     if (/invalid login credentials|invalid email or password/i.test(rawMsg)) {
-      translatedMsg = 'Credenciais incorretas! E-mail/usuário ou senha inválidos no Supabase Auth.';
+      translatedMsg = 'Credenciais incorretas! E-mail/usuário ou senha inválidos.';
     } else if (/email not confirmed/i.test(rawMsg)) {
-      translatedMsg = 'Seu e-mail ainda não foi confirmado no Supabase Auth. Verifique a caixa de entrada ou desative "Confirm email" no painel.';
+      translatedMsg = 'Seu e-mail ainda não foi confirmado. Verifique sua caixa de entrada.';
     } else if (/user not found/i.test(rawMsg)) {
-      translatedMsg = 'Usuário não encontrado no Supabase Auth.';
+      translatedMsg = 'Usuário não encontrado.';
     } else if (/too many requests|rate limit/i.test(rawMsg)) {
       translatedMsg = 'Muitas tentativas malsucedidas. Aguarde alguns instantes.';
     } else if (rawMsg) {
@@ -45,18 +49,16 @@ export const apiLogin = async (usuario, password) => {
     throw authErr;
   }
 
-  const userObj = {
-    id: data.user.id,
-    nome: cleanUsuario || data.user.user_metadata?.nome || data.user.email?.split('@')[0] || 'Técnico',
-    email: data.user.email
-  };
-
-  setToken(data.session.access_token);
-  setUser(userObj);
-  return { token: data.session.access_token, user: userObj };
+  clearLegacyAuthStorage();
+  const userObj = formatAuthUser(data.user);
+  return { session: data.session, user: userObj };
 };
 
 export const apiSignUp = async (usuario, password) => {
+  if (!isSupabaseConfigured) {
+    throw new Error('Configuração do Supabase inválida ou ausente. Verifique VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.');
+  }
+
   const cleanUsuario = (usuario || '').trim();
   const cleanPassword = (password || '').trim();
 
@@ -80,7 +82,7 @@ export const apiSignUp = async (usuario, password) => {
 
   if (error) {
     const rawMsg = error.message || '';
-    let msg = 'Erro ao cadastrar usuário no Supabase.';
+    let msg = 'Erro ao cadastrar usuário.';
 
     if (/user already registered|user_already_exists/i.test(rawMsg)) {
       msg = 'Este usuário/e-mail já está cadastrado. Tente realizar o login.';
@@ -95,14 +97,13 @@ export const apiSignUp = async (usuario, password) => {
   let session = data?.session;
   let user = data?.user;
 
-  if (user?.id) {
+  if (user?.id && session) {
     try {
       await supabase.from('profiles').upsert({
         id_profiles: user.id,
         nome_completo: cleanUsuario,
         usuario: cleanUsuario,
         email_recuperacao: loginEmail,
-        role: 'tecnico',
         updated_at: new Date().toISOString()
       });
     } catch (err) {
@@ -126,19 +127,23 @@ export const apiSignUp = async (usuario, password) => {
   }
 
   if (session && user) {
-    const userObj = {
-      id: user.id,
-      nome: cleanUsuario || user.user_metadata?.nome || user.email?.split('@')[0] || 'Técnico',
-      email: user.email
-    };
-    setToken(session.access_token);
-    setUser(userObj);
-    return { token: session.access_token, user: userObj, isNew: true };
+    clearLegacyAuthStorage();
+    const userObj = formatAuthUser(user);
+    return { session, user: userObj, isNew: true };
   }
 
   return {
     success: true,
     needConfirmation: true,
-    message: 'Conta criada no Supabase! Se a opção de confirmação de e-mail estiver ativa, verifique sua caixa de entrada.'
+    message: 'Conta criada! Caso a confirmação por e-mail esteja ativa, verifique sua caixa de entrada.'
   };
+};
+
+export const apiLogout = async () => {
+  clearLegacyAuthStorage();
+  try {
+    await supabase.auth.signOut();
+  } catch (err) {
+    console.warn('Erro ao encerrar sessão no Supabase:', err);
+  }
 };

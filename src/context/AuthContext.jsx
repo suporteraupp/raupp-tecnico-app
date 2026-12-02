@@ -1,20 +1,51 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { getToken, getUser, removeToken } from '../services/supabase/client';
-import { apiLogin, apiSignUp } from '../services/supabase/authService';
-
-const AuthContext = createContext(null);
+import React, { useState, useEffect, useCallback } from 'react';
+import { AuthContext } from './authContextValue';
+import { supabase, formatAuthUser, clearLegacyAuthStorage } from '../services/supabase/client';
+import { apiLogin, apiSignUp, apiLogout } from '../services/supabase/authService';
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = getToken();
-    const u = getUser();
-    if (token && u) {
-      setUser(u);
+    let active = true;
+
+    async function initSession() {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!active) return;
+
+        if (session?.user) {
+          setUser(formatAuthUser(session.user));
+        } else {
+          clearLegacyAuthStorage();
+          setUser(null);
+        }
+      } catch (err) {
+        console.warn('Erro ao restaurar sessão:', err);
+        if (active) setUser(null);
+      } finally {
+        if (active) setLoading(false);
+      }
     }
-    setLoading(false);
+
+    initSession();
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      if (session?.user) {
+        setUser(formatAuthUser(session.user));
+      } else {
+        clearLegacyAuthStorage();
+        setUser(null);
+      }
+      setLoading(false);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const login = useCallback(async (usuario, password) => {
@@ -31,8 +62,8 @@ export function AuthProvider({ children }) {
     return res;
   }, []);
 
-  const logout = useCallback(() => {
-    removeToken();
+  const logout = useCallback(async () => {
+    await apiLogout();
     setUser(null);
   }, []);
 
@@ -41,12 +72,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error('useAuth deve ser usado dentro de um AuthProvider');
-  }
-  return ctx;
 }

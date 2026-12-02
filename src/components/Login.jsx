@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../hooks/useAuth';
 
 export function Login({ showToast }) {
   const { login, signUp } = useAuth();
@@ -118,9 +118,30 @@ export function Login({ showToast }) {
           </div>
 
           <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {authError && (
+              <div
+                role="alert"
+                style={{
+                  background: 'rgba(239, 68, 68, 0.14)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  color: '#fca5a5',
+                  padding: '10px 12px',
+                  borderRadius: '10px',
+                  fontSize: '0.82rem',
+                  lineHeight: 1.4,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px'
+                }}
+              >
+                <i className="fa-solid fa-circle-exclamation" style={{ color: '#f87171', flexShrink: 0 }}></i>
+                <span>{authError}</span>
+              </div>
+            )}
+
             <div className="form-group-field">
               <label className="form-label-styled">
-                USUÁRIO OU E-MAIL <span style={{ color: 'var(--error)' }}>*</span>
+                USUÁRIO OU E-MAIL <span style={{ color: 'var(--prio-urgente)' }}>*</span>
               </label>
               <div style={{ position: 'relative' }}>
                 <i className="fa-solid fa-user" style={{
@@ -147,7 +168,7 @@ export function Login({ showToast }) {
 
             <div className="form-group-field">
               <label className="form-label-styled">
-                SENHA <span style={{ color: 'var(--error)' }}>*</span>
+                SENHA <span style={{ color: 'var(--prio-urgente)' }}>*</span>
               </label>
               <div style={{ position: 'relative' }}>
                 <i className="fa-solid fa-lock" style={{

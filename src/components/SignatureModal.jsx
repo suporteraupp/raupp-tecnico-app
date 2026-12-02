@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
-import { getEstoqueVolante, darBaixaPecasOS } from '../services/supabase/produtosService';
+import { getEstoqueVolante } from '../services/supabase/produtosService';
 
 export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   const canvasRef = useRef(null);
@@ -17,12 +17,21 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   const [pecasUtilizadas, setPecasUtilizadas] = useState([]);
 
   useEffect(() => {
-    // Carrega peças disponíveis na maleta do técnico
+    let active = true;
     async function loadItems() {
-      const items = await getEstoqueVolante();
-      setEstoqueVolante(items.filter(i => i.quantidade > 0));
+      try {
+        const items = await getEstoqueVolante();
+        if (active) {
+          setEstoqueVolante(items.filter(i => i.quantidade > 0));
+        }
+      } catch (err) {
+        console.warn('Erro ao carregar peças da maleta:', err);
+      }
     }
     loadItems();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const handleAddPecaOS = () => {
@@ -31,24 +40,34 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
       return;
     }
 
-    const pecaObj = estoqueVolante.find(p => p.id === selectedPecaId);
+    const pecaObj = estoqueVolante.find(p => String(p.id) === String(selectedPecaId));
     if (!pecaObj) return;
 
-    const qtd = parseInt(qtdPecaUsada) || 1;
-    if (qtd > pecaObj.quantidade) {
+    const qtd = parseInt(qtdPecaUsada, 10);
+    if (isNaN(qtd) || qtd < 1) {
+      showToast('Informe uma quantidade válida (mínimo 1).', 'warning');
+      return;
+    }
+
+    const existente = pecasUtilizadas.find(p => String(p.id) === String(pecaObj.id));
+    const qtdAcumulada = (existente ? existente.qtdUtilizada : 0) + qtd;
+
+    if (qtdAcumulada > pecaObj.quantidade) {
       showToast(`Você possui apenas ${pecaObj.quantidade} unidades de ${pecaObj.nome} na maleta.`, 'warning');
       return;
     }
 
-    // Se já estiver na lista, apenas soma a quantidade
-    const idx = pecasUtilizadas.findIndex(p => p.id === selectedPecaId);
-    if (idx !== -1) {
-      const novasList = [...pecasUtilizadas];
-      novasList[idx].qtdUtilizada += qtd;
-      setPecasUtilizadas(novasList);
+    if (existente) {
+      setPecasUtilizadas(prev =>
+        prev.map(p =>
+          String(p.id) === String(pecaObj.id)
+            ? { ...p, qtdUtilizada: p.qtdUtilizada + qtd }
+            : p
+        )
+      );
     } else {
-      setPecasUtilizadas([
-        ...pecasUtilizadas,
+      setPecasUtilizadas(prev => [
+        ...prev,
         {
           id: pecaObj.id,
           nome: pecaObj.nome,
@@ -64,7 +83,7 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   };
 
   const handleRemovePecaOS = (id) => {
-    setPecasUtilizadas(pecasUtilizadas.filter(p => p.id !== id));
+    setPecasUtilizadas(prev => prev.filter(p => String(p.id) !== String(id)));
   };
 
   const resizeCanvas = useCallback(() => {
@@ -189,32 +208,36 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
     try {
       setLoading(true);
 
-      // Formata lista de peças no laudo técnico
       let resumoPecasText = '';
       if (pecasUtilizadas.length > 0) {
         resumoPecasText = '\n--- PEÇAS UTILIZADAS (ESTOQUE VOLANTE) ---\n' +
           pecasUtilizadas.map(p => `- ${p.qtdUtilizada}x ${p.nome} [${p.codigo}]`).join('\n');
       }
 
-      // Sanitiza o laudo para evitar injeção de delimitadores de assinatura
+      const pbVal = contadorPb !== '' ? parseInt(contadorPb, 10) : undefined;
+      const corVal = contadorCor !== '' ? parseInt(contadorCor, 10) : undefined;
+      const contadoresParts = [];
+      if (pbVal !== undefined && !isNaN(pbVal)) contadoresParts.push(`P&B: ${pbVal}`);
+      if (corVal !== undefined && !isNaN(corVal)) contadoresParts.push(`Color: ${corVal}`);
+      const resumoContadoresText = contadoresParts.length > 0
+        ? `\n--- CONTADORES ---\n${contadoresParts.join(' | ')}`
+        : '';
+
       const laudoSanitizado = laudo.trim()
         .replace(/---ASSINATURA---/g, '[ASSINATURA]')
         .replace(/\[Assinatura Digital\]:/g, '[Assinatura Digital]');
 
-      const laudoCompleto = `${laudoSanitizado}${resumoPecasText}\n---ASSINATURA---\n${signatureBase64}`;
+      const laudoCompleto = `${laudoSanitizado}${resumoPecasText}${resumoContadoresText}\n---ASSINATURA---\n${signatureBase64}`;
 
-      // Dá baixa automática no estoque volante
-      if (pecasUtilizadas.length > 0) {
-        const clienteNome = os.parceiro?.nome_principal || os.solicitante_nome || 'Cliente';
-        await darBaixaPecasOS(os.numero_os, clienteNome, pecasUtilizadas);
-      }
-
-      await onSubmit({
-        status_chamado: 'concluido',
-        laudo_tecnico: laudoCompleto,
-        contador_pb_atendimento: contadorPb ? parseInt(contadorPb) : undefined,
-        contador_cor_atendimento: contadorCor ? parseInt(contadorCor) : undefined
-      });
+      await onSubmit(
+        {
+          status_chamado: 'concluido',
+          laudo_tecnico: laudoCompleto,
+          contador_pb_atendimento: pbVal !== undefined && !isNaN(pbVal) ? pbVal : undefined,
+          contador_cor_atendimento: corVal !== undefined && !isNaN(corVal) ? corVal : undefined
+        },
+        pecasUtilizadas
+      );
     } catch (err) {
       showToast(err.message || 'Erro ao finalizar chamado.', 'error');
     } finally {
@@ -228,7 +251,7 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
         <div className="modal-title-row">
           <h3 className="modal-title">
             <i className="fa-solid fa-signature" style={{ color: '#60a5fa', marginRight: '8px' }}></i>
-            Finalizar Ordem de Serviço
+            Finalizar Ordem de Serviço {os?.numero_os ? `#${os.numero_os}` : ''}
           </h3>
           <button className="modal-close-icon" onClick={onClose}>&times;</button>
         </div>
@@ -262,7 +285,7 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
               >
                 <option value="">-- Selecionar Peça da Maleta --</option>
                 {estoqueVolante.map(p => (
-                  <option key={p.id} value={p.id}>
+                  <option key={p.id} value={String(p.id)}>
                     {p.nome} (Disp: {p.quantidade} {p.unidade})
                   </option>
                 ))}
@@ -332,6 +355,7 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
                 placeholder="Ex: 15420"
                 value={contadorPb}
                 onChange={(e) => setContadorPb(e.target.value)}
+                min="0"
               />
             </div>
             <div className="form-group-field">
@@ -342,6 +366,7 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
                 placeholder="Ex: 3200"
                 value={contadorCor}
                 onChange={(e) => setContadorCor(e.target.value)}
+                min="0"
               />
             </div>
           </div>

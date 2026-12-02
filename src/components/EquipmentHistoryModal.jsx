@@ -1,27 +1,39 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetchHistoricoEquipamento } from '../services/supabase/chamadosService';
-import { SupplyLevelBadge } from './SupplyLevelBadge';
+
+const isSafeImageSrc = (src) => {
+  if (!src || typeof src !== 'string') return false;
+  return src.startsWith('data:image/') || src.startsWith('https://');
+};
 
 export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroSerie, onClose }) {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    let active = true;
+
     async function loadHistory() {
       try {
         setLoading(true);
         const data = await apiFetchHistoricoEquipamento(equipamentoId);
-        setHistory(data);
+        if (active) {
+          setHistory(data);
+        }
       } catch (err) {
         console.error('Erro ao carregar histórico do equipamento:', err);
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     }
-    loadHistory();
-  }, [equipamentoId]);
 
-  const equip = history.length > 0 && history[0].equipamento ? history[0].equipamento : null;
+    loadHistory();
+    return () => {
+      active = false;
+    };
+  }, [equipamentoId]);
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -47,9 +59,6 @@ export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroS
           </button>
         </div>
 
-        {equip && <SupplyLevelBadge equipamento={equip} />}
-
-
         <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {loading ? (
             <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8' }}>
@@ -65,7 +74,7 @@ export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroS
             history.map((osItem) => {
               const numOs = osItem.numero_os ? `OS #${osItem.numero_os}` : `OS #${String(osItem.id_os_chamados || '').substring(0, 8).toUpperCase()}`;
               const dateStr = osItem.created_at ? new Date(osItem.created_at).toLocaleDateString('pt-BR') : 'Data não informada';
-              
+
               let laudoTexto = osItem.laudo_tecnico || '';
               let laudoAssinatura = null;
               if (laudoTexto.includes('---ASSINATURA---')) {
@@ -73,6 +82,8 @@ export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroS
                 laudoTexto = parts[0].trim();
                 laudoAssinatura = parts[1] ? parts[1].trim() : null;
               }
+
+              const validSignatureSrc = isSafeImageSrc(laudoAssinatura) ? laudoAssinatura : null;
 
               const statusColor =
                 osItem.status_chamado === 'concluido' ? '#10b981' :
@@ -128,11 +139,11 @@ export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroS
                       </strong>
                       <span style={{ color: '#f1f5f9', whiteSpace: 'pre-wrap' }}>{laudoTexto}</span>
 
-                      {laudoAssinatura && (
+                      {validSignatureSrc && (
                         <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed rgba(52, 211, 153, 0.3)' }}>
                           <span style={{ fontSize: '0.7rem', color: '#38bdf8', display: 'block', marginBottom: '4px' }}>Assinatura Coletada:</span>
                           <div style={{ background: '#ffffff', borderRadius: '4px', padding: '4px 8px', display: 'inline-block' }}>
-                            <img src={laudoAssinatura} alt="Assinatura" style={{ maxHeight: '45px', display: 'block' }} />
+                            <img src={validSignatureSrc} alt="Assinatura" style={{ maxHeight: '45px', display: 'block' }} />
                           </div>
                         </div>
                       )}

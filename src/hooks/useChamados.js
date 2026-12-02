@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { apiFetchChamados, apiAtualizarStatusChamado } from '../services/supabase/chamadosService';
 import { apiFetchParceiros } from '../services/supabase/parceirosService';
+import { darBaixaPecasOS } from '../services/supabase/produtosService';
 import { matchesStatus } from '../domain/chamados/statusRules';
 import { buildAvailableCities, getCityString, extractPartnerCities } from '../domain/parceiros/cityExtractor';
 
@@ -14,15 +15,17 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
     try {
       setLoading(true);
       setLoadingParceiros(true);
-      const [chamadosData, parceirosData] = await Promise.all([
-        apiFetchChamados(),
-        apiFetchParceiros()
-      ]);
-      setChamados(chamadosData);
+
+      const parceirosData = await apiFetchParceiros();
       setParceiros(parceirosData);
-      if (updateMaletaMetrics) {
-        await updateMaletaMetrics();
-      }
+      setLoadingParceiros(false);
+
+      const [chamadosData] = await Promise.all([
+        apiFetchChamados(parceirosData),
+        updateMaletaMetrics ? updateMaletaMetrics() : Promise.resolve()
+      ]);
+
+      setChamados(chamadosData);
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
       if (showToast) {
@@ -46,20 +49,43 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
     }
   }, [loadData, showToast]);
 
-  const completeOs = useCallback(async (osId, payload) => {
+  const completeOs = useCallback(async (osId, payload, pecasUtilizadas = [], osMeta = {}) => {
     try {
+      // 1. Conclui a OS no Supabase primeiro para evitar baixa de peças em caso de erro
       await apiAtualizarStatusChamado(osId, payload);
-      if (showToast) showToast('Ordem de Serviço concluída com Assinatura Digital e Baixa de Peças!', 'success');
+
+      // 2. Só após confirmar a conclusão da OS, realiza a baixa das peças utilizadas
+      let baixaWarning = '';
+      if (pecasUtilizadas && pecasUtilizadas.length > 0) {
+        try {
+          await darBaixaPecasOS(osMeta.numero_os, osMeta.clienteNome, pecasUtilizadas);
+        } catch (baixaErr) {
+          baixaWarning = baixaErr.message || 'Falha ao dar baixa automática em uma ou mais peças.';
+        }
+      }
+
+      if (showToast) {
+        if (baixaWarning) {
+          showToast(baixaWarning, 'warning');
+        } else {
+          showToast(
+            pecasUtilizadas.length > 0
+              ? 'Ordem de Serviço concluída com Assinatura Digital e Baixa de Peças!'
+              : 'Ordem de Serviço concluída com Assinatura Digital!',
+            'success'
+          );
+        }
+      }
+
       await loadData();
-      if (updateMaletaMetrics) await updateMaletaMetrics();
       return true;
     } catch (err) {
       if (showToast) showToast(err.message || 'Erro ao concluir Ordem de Serviço.', 'error');
       throw err;
     }
-  }, [loadData, showToast, updateMaletaMetrics]);
+  }, [loadData, showToast]);
 
-  const getFilteredData = (currentTab, selectedCity) => {
+  const getFilteredData = useCallback((currentTab, selectedCity) => {
     const availableCities = buildAvailableCities(parceiros, chamados, currentTab, matchesStatus);
 
     const filteredByCityChamados = selectedCity
@@ -94,7 +120,7 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
       filteredList,
       filteredByCityParceiros
     };
-  };
+  }, [parceiros, chamados]);
 
   return {
     chamados,
