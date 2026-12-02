@@ -6,7 +6,8 @@ const VALID_OS_COLUMNS = [
   'os_equipamento_descricao', 'os_equipamento_serie', 'os_equipamento_acessorios',
   'tipo_os', 'status_os', 'prioridade', 'solicitante_nome', 'solicitante_telefone',
   'data_agendamento', 'descricao_problema', 'laudo_tecnico', 'tecnico_designado_id',
-  'valor_servico', 'valor_pecas', 'data_abertura', 'data_fechamento', 'updated_at', 'contratos_id'
+  'valor_servico', 'valor_pecas', 'data_abertura', 'data_fechamento', 'updated_at', 'contratos_id',
+  'checklist_atendimento'
 ];
 
 export const apiFetchChamados = async (existingParceiros = null) => {
@@ -179,6 +180,30 @@ export const apiAtualizarStatusChamado = async (id, payload) => {
     .eq('id_os_chamados', id);
 
   if (error) {
+    const errMsg = String(error.message || '').toLowerCase();
+    const isMissingChecklistCol =
+      cleanPayload.checklist_atendimento !== undefined &&
+      (String(error.code || '') === '42703' ||
+        String(error.code || '') === 'PGRST204' ||
+        errMsg.includes('checklist_atendimento'));
+
+    if (isMissingChecklistCol) {
+      console.warn('Coluna checklist_atendimento ainda não existe em os_chamados; salvando resumo no laudo_tecnico.');
+      const fallbackPayload = { ...cleanPayload };
+      delete fallbackPayload.checklist_atendimento;
+
+      const { error: retryError } = await supabase
+        .from('os_chamados')
+        .update(fallbackPayload)
+        .eq('id_os_chamados', id);
+
+      if (retryError) {
+        throw new Error(retryError.message || 'Erro ao salvar alteração no Supabase.');
+      }
+
+      return { success: true, checklistSavedInLaudoOnly: true };
+    }
+
     throw new Error(error.message || 'Erro ao salvar alteração no Supabase.');
   }
 

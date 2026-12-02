@@ -2,6 +2,12 @@ import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react'
 import { getEstoqueVolante } from '../services/supabase/produtosService';
 import { extractPrinterInfo } from '../domain/equipamentos/brandDetector';
 import { classifySupplyForOs, groupSuppliesByModel } from '../domain/produtos/supplyOrganizer';
+import {
+  createInitialChecklistData,
+  getChecklistStats,
+  formatChecklistForLaudo
+} from '../domain/chamados/checklistTemplate';
+import { OsChecklistSection } from './OsChecklistSection';
 
 export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   const canvasRef = useRef(null);
@@ -18,6 +24,48 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   const [qtdPecaUsada, setQtdPecaUsada] = useState('1');
   const [pecasUtilizadas, setPecasUtilizadas] = useState([]);
   const [showAllModels, setShowAllModels] = useState(false);
+
+  // Estado do Checklist Técnico (7 categorias, 20 itens + observações)
+  const [checklistData, setChecklistData] = useState(() => createInitialChecklistData());
+  const [expandedCategories, setExpandedCategories] = useState({ 0: true });
+
+  const handleToggleCategory = (catIdx) => {
+    setExpandedCategories(prev => ({ ...prev, [catIdx]: !prev[catIdx] }));
+  };
+
+  const handleSetItemStatus = (catIdx, itemIdx, nextStatus) => {
+    setChecklistData(prev => ({
+      ...prev,
+      checklist: prev.checklist.map((cat, cIdx) =>
+        cIdx !== catIdx
+          ? cat
+          : {
+              ...cat,
+              itens: cat.itens.map((item, iIdx) =>
+                iIdx !== itemIdx ? item : { ...item, status: nextStatus }
+              )
+            }
+      )
+    }));
+  };
+
+  const handleMarkCategoryOk = (catIdx) => {
+    setChecklistData(prev => ({
+      ...prev,
+      checklist: prev.checklist.map((cat, cIdx) =>
+        cIdx !== catIdx
+          ? cat
+          : {
+              ...cat,
+              itens: cat.itens.map(item => ({ ...item, status: 'ok' }))
+            }
+      )
+    }));
+  };
+
+  const handleChangeChecklistObs = (value) => {
+    setChecklistData(prev => ({ ...prev, observacoes: value }));
+  };
 
   const printerInfo = useMemo(
     () => extractPrinterInfo(os?.equipamento || {}, os || {}),
@@ -225,6 +273,24 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const checklistStats = getChecklistStats(checklistData.checklist);
+    if (checklistStats.pendentes > 0) {
+      const firstPendingIdx = checklistData.checklist.findIndex(cat =>
+        cat.itens.some(item => item.status === 'pendente')
+      );
+      if (firstPendingIdx !== -1) {
+        setExpandedCategories(prev => ({ ...prev, [firstPendingIdx]: true }));
+        const catName = checklistData.checklist[firstPendingIdx].categoria;
+        showToast(
+          `Faltam ${checklistStats.pendentes} item(ns) no checklist (ex.: ${catName}).`,
+          'warning'
+        );
+      } else {
+        showToast('Preencha todos os itens do checklist técnico antes de concluir.', 'warning');
+      }
+      return;
+    }
+
     if (!laudo.trim()) {
       showToast('Por favor, descreva o laudo técnico do atendimento.', 'warning');
       return;
@@ -239,6 +305,13 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
 
     try {
       setLoading(true);
+
+      const checklistPayload = {
+        checklist: checklistData.checklist,
+        observacoes: (checklistData.observacoes || '').trim()
+      };
+
+      const checklistSummaryText = formatChecklistForLaudo(checklistPayload);
 
       let resumoPecasText = '';
       if (pecasUtilizadas.length > 0) {
@@ -259,12 +332,13 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
         .replace(/---ASSINATURA---/g, '[ASSINATURA]')
         .replace(/\[Assinatura Digital\]:/g, '[Assinatura Digital]');
 
-      const laudoCompleto = `${laudoSanitizado}${resumoPecasText}${resumoContadoresText}\n---ASSINATURA---\n${signatureBase64}`;
+      const laudoCompleto = `${laudoSanitizado}${resumoPecasText}${resumoContadoresText}\n${checklistSummaryText}\n---ASSINATURA---\n${signatureBase64}`;
 
       await onSubmit(
         {
           status_chamado: 'concluido',
           laudo_tecnico: laudoCompleto,
+          checklist_atendimento: checklistPayload,
           contador_pb_atendimento: pbVal !== undefined && !isNaN(pbVal) ? pbVal : undefined,
           contador_cor_atendimento: corVal !== undefined && !isNaN(corVal) ? corVal : undefined
         },
@@ -289,6 +363,15 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
         </div>
 
         <form onSubmit={handleSubmit}>
+          <OsChecklistSection
+            checklistData={checklistData}
+            expandedCategories={expandedCategories}
+            onToggleCategory={handleToggleCategory}
+            onSetItemStatus={handleSetItemStatus}
+            onMarkCategoryOk={handleMarkCategoryOk}
+            onChangeObservacoes={handleChangeChecklistObs}
+          />
+
           <div className="form-group-field">
             <label className="form-label-styled">Laudo Técnico / Solução Aplicada *</label>
             <textarea

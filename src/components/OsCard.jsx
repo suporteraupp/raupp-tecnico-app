@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { extractPrinterInfo } from '../domain/equipamentos/brandDetector';
+import { OsChecklistSummary } from './OsChecklistSummary';
 
 const isSafeImageSrc = (src) => {
   if (!src || typeof src !== 'string') return false;
@@ -295,6 +296,10 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
                 </div>
               )}
             </div>
+          )}
+
+          {os.checklist_atendimento && (
+            <OsChecklistSummary checklistData={os.checklist_atendimento} />
           )}
 
           <div className="actions-grid">

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { apiFetchHistoricoEquipamento } from '../services/supabase/chamadosService';
+import { OsChecklistSummary } from './OsChecklistSummary';
 
 const isSafeImageSrc = (src) => {
   if (!src || typeof src !== 'string') return false;
@@ -148,6 +149,10 @@ export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroS
                         </div>
                       )}
                     </div>
+                  )}
+
+                  {osItem.checklist_atendimento && (
+                    <OsChecklistSummary checklistData={osItem.checklist_atendimento} />
                   )}
                 </div>
               );
