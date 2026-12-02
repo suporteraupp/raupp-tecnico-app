@@ -1,5 +1,7 @@
-import React, { useRef, useState, useEffect, useCallback } from 'react';
+import React, { useRef, useState, useEffect, useCallback, useMemo } from 'react';
 import { getEstoqueVolante } from '../services/supabase/produtosService';
+import { extractPrinterInfo } from '../domain/equipamentos/brandDetector';
+import { classifySupplyForOs, groupSuppliesByModel } from '../domain/produtos/supplyOrganizer';
 
 export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   const canvasRef = useRef(null);
@@ -15,6 +17,12 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
   const [selectedPecaId, setSelectedPecaId] = useState('');
   const [qtdPecaUsada, setQtdPecaUsada] = useState('1');
   const [pecasUtilizadas, setPecasUtilizadas] = useState([]);
+  const [showAllModels, setShowAllModels] = useState(false);
+
+  const printerInfo = useMemo(
+    () => extractPrinterInfo(os?.equipamento || {}, os || {}),
+    [os]
+  );
 
   useEffect(() => {
     let active = true;
@@ -33,6 +41,30 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
       active = false;
     };
   }, []);
+
+  const { compatibleItems, sameBrandGroups, otherGroups } = useMemo(() => {
+    const exact = [];
+    const sameBrand = [];
+    const others = [];
+
+    estoqueVolante.forEach(item => {
+      const tier = classifySupplyForOs(item, os);
+      if (tier === 'exact') exact.push(item);
+      else if (tier === 'brand') sameBrand.push(item);
+      else others.push(item);
+    });
+
+    exact.sort((a, b) => a.nome.localeCompare(b.nome));
+
+    return {
+      compatibleItems: exact,
+      sameBrandGroups: groupSuppliesByModel(sameBrand),
+      otherGroups: groupSuppliesByModel(others)
+    };
+  }, [estoqueVolante, os]);
+
+  const hasExactMatches = compatibleItems.length > 0;
+  const showingOnlyCompatible = hasExactMatches && !showAllModels;
 
   const handleAddPecaOS = () => {
     if (!selectedPecaId) {
@@ -269,12 +301,45 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
             ></textarea>
           </div>
 
-          {/* Seção de Peças & Consumíveis do Estoque Volante */}
+          {/* Seção de Peças & Suprimentos Separados por Modelo da Impressora */}
           <div className="form-group-field" style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '12px', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.06)' }}>
-            <label className="form-label-styled" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <i className="fa-solid fa-briefcase" style={{ color: '#00a2e8' }}></i>
-              Peças Utilizadas (Estoque Volante do Carro)
-            </label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+              <label className="form-label-styled" style={{ display: 'flex', alignItems: 'center', gap: '6px', margin: 0 }}>
+                <i className="fa-solid fa-briefcase" style={{ color: '#00a2e8' }}></i>
+                Suprimentos / Peças Utilizadas
+              </label>
+
+              {hasExactMatches && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAllModels(prev => !prev);
+                    setSelectedPecaId('');
+                  }}
+                  style={{
+                    background: showingOnlyCompatible ? 'rgba(16, 185, 129, 0.16)' : 'rgba(56, 189, 248, 0.14)',
+                    border: `1px solid ${showingOnlyCompatible ? 'rgba(16, 185, 129, 0.4)' : 'rgba(56, 189, 248, 0.35)'}`,
+                    color: showingOnlyCompatible ? '#34d399' : '#38bdf8',
+                    padding: '3px 9px',
+                    borderRadius: '10px',
+                    fontSize: '0.7rem',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {showingOnlyCompatible
+                    ? `Somente ${printerInfo.fullPrinterName} (${compatibleItems.length}) • Ver todos`
+                    : `Filtrar p/ ${printerInfo.fullPrinterName} (${compatibleItems.length})`}
+                </button>
+              )}
+            </div>
+
+            {printerInfo.fullPrinterName && (
+              <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <i className="fa-solid fa-print" style={{ color: '#38bdf8' }}></i>
+                <span>Equipamento da OS: <strong style={{ color: '#e2e8f0' }}>{printerInfo.fullPrinterName}</strong></span>
+              </div>
+            )}
 
             <div style={{ display: 'flex', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
               <select
@@ -283,11 +348,40 @@ export function SignatureModal({ os, onClose, onSubmit, showToast }) {
                 value={selectedPecaId}
                 onChange={(e) => setSelectedPecaId(e.target.value)}
               >
-                <option value="">-- Selecionar Peça da Maleta --</option>
-                {estoqueVolante.map(p => (
-                  <option key={p.id} value={String(p.id)}>
-                    {p.nome} (Disp: {p.quantidade} {p.unidade})
-                  </option>
+                <option value="">
+                  {showingOnlyCompatible
+                    ? `-- Selecionar suprimento compatível (${compatibleItems.length}) --`
+                    : '-- Selecionar suprimento por modelo --'}
+                </option>
+
+                {compatibleItems.length > 0 && (
+                  <optgroup label={`★ Compatíveis com ${printerInfo.fullPrinterName}`}>
+                    {compatibleItems.map(p => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.nome} [{p.codigo}] (Disp: {p.quantidade} {p.unidade})
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+
+                {!showingOnlyCompatible && sameBrandGroups.map(group => (
+                  <optgroup key={group.key} label={`${group.label} (mesma marca)`}>
+                    {group.items.map(p => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.nome} [{p.codigo}] (Disp: {p.quantidade} {p.unidade})
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+
+                {!showingOnlyCompatible && otherGroups.map(group => (
+                  <optgroup key={group.key} label={group.label}>
+                    {group.items.map(p => (
+                      <option key={p.id} value={String(p.id)}>
+                        {p.nome} [{p.codigo}] (Disp: {p.quantidade} {p.unidade})
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
 

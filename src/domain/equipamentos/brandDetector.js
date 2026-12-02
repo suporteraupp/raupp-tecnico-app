@@ -36,6 +36,8 @@ export const detectBrand = (str = '') => {
   if (s.includes('canon')) return 'Canon';
   if (s.includes('epson')) return 'Epson';
   if (s.includes('xerox')) return 'Xerox';
+  if (s.includes('pantum')) return 'Pantum';
+  if (s.includes('konica') || s.includes('minolta') || s.includes('bizhub')) return 'Konica Minolta';
   if (s.includes('okidata') || s.includes('oki')) return 'OKI';
   return null;
 };
