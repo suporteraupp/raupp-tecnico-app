@@ -88,9 +88,4 @@ raupp-tecnico-app/
 
 ---
 
-## 🔒 Variáveis de Ambiente (`.env`)
 
-```env
-VITE_SUPABASE_URL=https://hvwdcsdbqpuqnsacqdpb.supabase.co
-VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1...
-```
