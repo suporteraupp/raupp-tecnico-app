@@ -3,7 +3,12 @@ import { apiFetchChamados, apiAtualizarStatusChamado } from '../services/supabas
 import { apiFetchParceiros } from '../services/supabase/parceirosService';
 import { darBaixaPecasOS } from '../services/supabase/produtosService';
 import { matchesStatus } from '../domain/chamados/statusRules';
-import { buildAvailableCities, getCityString, extractPartnerCities } from '../domain/parceiros/cityExtractor';
+import {
+  buildAvailableCities,
+  getCityString,
+  extractPartnerCities,
+  normalizeCityKey
+} from '../domain/parceiros/cityExtractor';
 
 export function useChamados({ showToast, updateMaletaMetrics }) {
   const [chamados, setChamados] = useState([]);
@@ -85,15 +90,23 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
     }
   }, [loadData, showToast]);
 
+  const clearData = useCallback(() => {
+    setChamados([]);
+    setParceiros([]);
+    setLoading(false);
+    setLoadingParceiros(false);
+  }, []);
+
   const getFilteredData = useCallback((currentTab, selectedCity) => {
     const availableCities = buildAvailableCities(parceiros, chamados, currentTab, matchesStatus);
+    const selectedCityKey = normalizeCityKey(selectedCity);
 
-    const filteredByCityChamados = selectedCity
+    const filteredByCityChamados = selectedCityKey
       ? chamados.filter(c => {
           const loc = c.parceiro_localizacao || {};
           const parceiro = c.parceiro || {};
-          const city = (getCityString(c) || getCityString(loc) || getCityString(parceiro)).toLowerCase();
-          return city.includes(selectedCity.toLowerCase());
+          const cityKey = normalizeCityKey(getCityString(c) || getCityString(loc) || getCityString(parceiro));
+          return cityKey === selectedCityKey;
         })
       : chamados;
 
@@ -102,13 +115,17 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
     const concluidos = filteredByCityChamados.filter(c => matchesStatus(c.status_chamado, 'concluido'));
     const filteredList = filteredByCityChamados.filter(c => matchesStatus(c.status_chamado, currentTab));
 
-    const filteredByCityParceiros = selectedCity
+    const filteredByCityParceiros = selectedCityKey
       ? parceiros.filter(p => {
-          const selCity = selectedCity.toLowerCase();
           const pCities = extractPartnerCities(p);
-          return Array.from(pCities).some(c => c.toLowerCase().includes(selCity));
+          return Array.from(pCities).some(c => normalizeCityKey(c) === selectedCityKey);
         })
       : parceiros;
+
+    const totalForCurrentTab =
+      currentTab === 'clientes'
+        ? parceiros.length
+        : chamados.filter(c => matchesStatus(c.status_chamado, currentTab)).length;
 
     return {
       chamados,
@@ -118,7 +135,8 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
       emCurso,
       concluidos,
       filteredList,
-      filteredByCityParceiros
+      filteredByCityParceiros,
+      totalForCurrentTab
     };
   }, [parceiros, chamados]);
 
@@ -128,6 +146,7 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
     loading,
     loadingParceiros,
     loadData,
+    clearData,
     startOs,
     completeOs,
     getFilteredData

@@ -28,7 +28,7 @@ const BRAND_LABELS = {
 export const formatBrandLabel = (rawBrand = '') => {
   const clean = String(rawBrand || '').trim().toUpperCase();
   if (!clean) return 'Multimarca';
-  return BRAND_LABELS[clean] || clean.replace(/\b\w/g, (l) => l.toUpperCase());
+  return BRAND_LABELS[clean] || clean.toLowerCase().replace(/\b\w/g, (l) => l.toUpperCase());
 };
 
 export const getBrandAccent = (marca = '') => {
@@ -67,14 +67,21 @@ export const parseSupplyCompatibility = (compatibilidade = '', nome = '') => {
   let rawMarca = '';
   let rawModelsPart = raw;
 
-  const dashSplit = raw.match(/^([^-–—]+?)\s*[-–—]\s*(.+)$/);
+  const dashSplit = raw.match(/^([^-–—]+?)\s+[-–—]\s+(.+)$/);
   if (dashSplit) {
     rawMarca = dashSplit[1].trim();
     rawModelsPart = dashSplit[2].trim();
   } else {
-    const detected = detectBrand(raw) || detectBrand(nome);
-    if (detected) {
-      rawMarca = detected;
+    const tightDashSplit = raw.match(/^([^-–—]+?)[-–—](.+)$/);
+    const tightCandidate = tightDashSplit ? tightDashSplit[1].trim().toUpperCase() : '';
+    if (tightDashSplit && (BRAND_LABELS[tightCandidate] || detectBrand(tightCandidate))) {
+      rawMarca = tightDashSplit[1].trim();
+      rawModelsPart = tightDashSplit[2].trim();
+    } else {
+      const detected = detectBrand(raw) || detectBrand(nome);
+      if (detected) {
+        rawMarca = detected;
+      }
     }
   }
 
@@ -209,6 +216,18 @@ export const classifySupplyForOs = (peca, os) => {
 
   const parsed = parseSupplyCompatibility(peca.compatibilidade, peca.nome);
 
+  const genericBrands = new Set(['multimarca', 'outros', 'report / papel']);
+  const supplyBrandLower = parsed.marca.toLowerCase();
+  const printerBrandLower = (detectedBrand || '').toLowerCase();
+  const hasBrandConflict =
+    Boolean(printerBrandLower) &&
+    !genericBrands.has(supplyBrandLower) &&
+    supplyBrandLower !== printerBrandLower;
+
+  if (hasBrandConflict) {
+    return 'other';
+  }
+
   // 1. Verifica correspondência exata de qualquer modelo listado na compatibilidade da peça
   if (printerTextNorm && parsed.modelos.length > 0) {
     const hasModelMatch = parsed.modelos.some((modelStr) => {
@@ -235,7 +254,7 @@ export const classifySupplyForOs = (peca, os) => {
   }
 
   // 2. Verifica correspondência pela marca da impressora
-  if (detectedBrand && parsed.marca.toLowerCase() === detectedBrand.toLowerCase()) {
+  if (printerBrandLower && supplyBrandLower === printerBrandLower) {
     return 'brand';
   }
 

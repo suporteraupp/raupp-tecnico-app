@@ -1,13 +1,13 @@
 import React, { useEffect } from 'react';
 
-export function Toast({ message, type = 'info', onClose }) {
+export function Toast({ toastId = 0, message, type = 'info', onClose }) {
   useEffect(() => {
     if (!message) return;
     const timer = setTimeout(() => {
       onClose();
     }, 4000);
     return () => clearTimeout(timer);
-  }, [message, onClose]);
+  }, [toastId, message, onClose]);
 
   if (!message) return null;
 

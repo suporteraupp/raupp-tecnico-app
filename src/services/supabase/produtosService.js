@@ -117,10 +117,11 @@ export const atualizarQuantidadePeca = async (pecaId, delta, motivo = 'Ajuste ma
   if (index === -1) throw new Error('Peça/Produto não encontrado no estoque.');
 
   const peca = pecas[index];
-  const novaQtd = Math.max(0, (peca.quantidade || 0) + delta);
-  const qtdMov = Math.abs(delta);
+  const qtdAtual = peca.quantidade || 0;
+  const novaQtd = Math.max(0, qtdAtual + delta);
+  const qtdMov = Math.abs(novaQtd - qtdAtual);
 
-  if (qtdMov === 0 || novaQtd === peca.quantidade) {
+  if (qtdMov === 0) {
     return peca;
   }
 
@@ -153,13 +154,17 @@ export const atualizarQuantidadePeca = async (pecaId, delta, motivo = 'Ajuste ma
 
 export const cadastrarNovaPeca = async (dadosPeca) => {
   const userInfo = await getCurrentUserInfo();
-  const sku = dadosPeca.codigo?.trim().toUpperCase() || `PEC-${Math.floor(Math.random() * 8999 + 1000)}`;
+  const nomeLimpo = String(dadosPeca?.nome || '').trim();
+  if (!nomeLimpo) {
+    throw new Error('Informe o nome/descrição da peça.');
+  }
+  const sku = dadosPeca.codigo?.trim().toUpperCase() || `PEC-${Date.now().toString(36).slice(-4).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
   const qtd = Math.max(0, parseInt(dadosPeca.quantidade, 10) || 0);
   const qtdMin = Math.max(1, parseInt(dadosPeca.qtdMinima, 10) || 1);
 
   const payload = {
     codigo_sku: sku,
-    nome_produto: dadosPeca.nome.trim(),
+    nome_produto: nomeLimpo,
     categoria: dadosPeca.categoria || 'Peças',
     marca_modelo_compativel: dadosPeca.compatibilidade?.trim() || 'Multimarca',
     qtd_estoque: qtd,
@@ -201,37 +206,49 @@ export const darBaixaPecasOS = async (osId, osNumero, clienteNome, pecasUtilizad
   const falhas = [];
 
   for (const pu of pecasUtilizadas) {
-    const idx = pecas.findIndex(item => String(item.id) === String(pu.id) || item.codigo === pu.codigo);
-    if (idx !== -1) {
-      const peca = pecas[idx];
-      const qtdUsada = Math.max(1, parseInt(pu.qtdUtilizada, 10) || 1);
-      const novaQtd = Math.max(0, peca.quantidade - qtdUsada);
+    const idx = pecas.findIndex(item => String(item.id) === String(pu.id) || (pu.codigo && item.codigo === pu.codigo));
+    if (idx === -1) {
+      falhas.push(`${pu.nome || pu.codigo || 'Peça'}: não encontrada no estoque`);
+      continue;
+    }
 
-      const { error } = await supabase
-        .from('produtos')
-        .update({
-          qtd_estoque: novaQtd,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id_produtos', peca.id);
+    const peca = pecas[idx];
+    const qtdUsada = Math.max(1, parseInt(pu.qtdUtilizada, 10) || 1);
+    const qtdAtual = peca.quantidade || 0;
+    const novaQtd = Math.max(0, qtdAtual - qtdUsada);
+    const qtdEfetiva = Math.max(0, qtdAtual - novaQtd);
 
-      if (error) {
-        falhas.push(`${peca.nome}: ${error.message}`);
-        continue;
-      }
+    if (qtdEfetiva === 0) {
+      falhas.push(`${peca.nome}: saldo insuficiente (0 em estoque)`);
+      continue;
+    }
 
-      try {
-        await registrarMovimentacaoKardex({
-          produtoId: peca.id,
-          osChamadoId: osId || null,
-          tipoMovimentacao: 'Saída OS Técnico',
-          quantidade: qtdUsada,
-          valorUnitario: peca.precoUnitario,
-          observacao: `[App Técnico - ${userInfo.nome}] Consumo na OS #${osNumero || 'S/N'} (${clienteNome || 'Cliente'})`
-        });
-      } catch (kardexErr) {
-        falhas.push(`${peca.nome} (Kardex): ${kardexErr.message}`);
-      }
+    const { error } = await supabase
+      .from('produtos')
+      .update({
+        qtd_estoque: novaQtd,
+        updated_at: new Date().toISOString()
+      })
+      .eq('id_produtos', peca.id);
+
+    if (error) {
+      falhas.push(`${peca.nome}: ${error.message}`);
+      continue;
+    }
+
+    pecas[idx] = { ...peca, quantidade: novaQtd };
+
+    try {
+      await registrarMovimentacaoKardex({
+        produtoId: peca.id,
+        osChamadoId: osId || null,
+        tipoMovimentacao: 'Saída OS Técnico',
+        quantidade: qtdEfetiva,
+        valorUnitario: peca.precoUnitario,
+        observacao: `[App Técnico - ${userInfo.nome}] Consumo na OS #${osNumero || 'S/N'} (${clienteNome || 'Cliente'})`
+      });
+    } catch (kardexErr) {
+      falhas.push(`${peca.nome} (Kardex): ${kardexErr.message}`);
     }
   }
 
@@ -269,6 +286,9 @@ export const getSolicitacoesReposicao = async () => {
 
 export const criarSolicitacaoReposicao = async (pecaId, pecaNome, qtdSolicitada, observacao = '') => {
   const userInfo = await getCurrentUserInfo();
+  if (!userInfo.id) {
+    throw new Error('Sessão expirada. Faça login novamente para solicitar reposição.');
+  }
   const qtd = Math.max(1, parseInt(qtdSolicitada, 10) || 1);
 
   const { data, error } = await supabase
@@ -278,7 +298,7 @@ export const criarSolicitacaoReposicao = async (pecaId, pecaNome, qtdSolicitada,
       produto_id: pecaId ? String(pecaId) : null,
       peca_nome: pecaNome,
       qtd_solicitada: qtd,
-      observacao: observacao.trim(),
+      observacao: String(observacao || '').trim(),
       status: 'pendente'
     })
     .select()

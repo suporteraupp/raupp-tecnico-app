@@ -15,6 +15,7 @@ import { CityFilter } from './components/CityFilter';
 import { TechMaleta } from './components/TechMaleta';
 import { SignatureModal } from './components/SignatureModal';
 import { EquipmentHistoryModal } from './components/EquipmentHistoryModal';
+import { ClosedOsList } from './components/ClosedOsList';
 
 function TechnicalApp() {
   const { user, loading: authLoading, logout } = useAuth();
@@ -31,6 +32,7 @@ function TechnicalApp() {
     loadingParceiros,
     parceiros,
     loadData,
+    clearData,
     startOs,
     completeOs,
     getFilteredData
@@ -39,8 +41,10 @@ function TechnicalApp() {
   useEffect(() => {
     if (user) {
       loadData();
+    } else {
+      clearData();
     }
-  }, [user, loadData]);
+  }, [user, loadData, clearData]);
 
   const filteredData = useMemo(
     () => getFilteredData(currentTab, selectedCity),
@@ -80,16 +84,18 @@ function TechnicalApp() {
 
   const handleLogout = async () => {
     await logout();
+    clearData();
     setSelectedCity('');
+    setActiveOsForSignature(null);
+    setHistoryModalData(null);
+    setCurrentTab('aberto');
   };
 
   if (authLoading) {
     return (
-      <div className="login-shell">
-        <div style={{ textAlign: 'center', color: 'var(--text-secondary)' }}>
-          <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: 'var(--brand-blue)' }}></i>
-          <p style={{ marginTop: '12px', fontSize: '0.9rem' }}>Verificando sessão...</p>
-        </div>
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
+        <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: '#00a2e8' }}></i>
+        <p style={{ marginTop: '12px', fontWeight: 500 }}>Verificando sessão...</p>
       </div>
     );
   }
@@ -104,11 +110,16 @@ function TechnicalApp() {
     emCurso,
     concluidos,
     filteredList,
-    filteredByCityParceiros
+    filteredByCityParceiros,
+    totalForCurrentTab
   } = filteredData;
 
   return (
     <div className="app-container">
+      {/* Ambient Background */}
+      <div className="bg-decor bg-decor-1"></div>
+      <div className="bg-decor bg-decor-2"></div>
+
       <Header user={user} onRefresh={loadData} onLogout={handleLogout} />
 
       <TabNav
@@ -129,25 +140,32 @@ function TechnicalApp() {
           selectedCity={selectedCity}
           onSelectCity={setSelectedCity}
           cities={availableCities}
+          totalCount={totalForCurrentTab}
         />
       )}
 
-      <main className="app-main">
+      <main style={{ minHeight: '300px', position: 'relative', zIndex: 10 }}>
         {currentTab === 'maleta' ? (
           <TechMaleta showToast={showToast} onInventoryChange={updateMaletaMetrics} />
         ) : currentTab === 'clientes' ? (
           <ClientList parceiros={parceiros} loading={loadingParceiros} selectedCity={selectedCity} />
         ) : dataLoading ? (
-          <div className="state-placeholder">
-            <i className="fa-solid fa-spinner fa-spin" style={{ color: 'var(--brand-blue)' }}></i>
-            <p>Carregando Ordens de Serviço...</p>
+          <div style={{ textAlign: 'center', padding: '50px 20px', color: '#94a3b8' }}>
+            <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: '#00a2e8' }}></i>
+            <p style={{ marginTop: '12px', fontWeight: 500 }}>Carregando Ordens de Serviço...</p>
           </div>
+        ) : currentTab === 'concluido' ? (
+          <ClosedOsList
+            list={filteredList}
+            selectedCity={selectedCity}
+            onOpenHistory={handleOpenHistory}
+          />
         ) : filteredList.length === 0 ? (
-          <div className="state-placeholder">
-            <i className="fa-solid fa-folder-open"></i>
-            <p>
+          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8' }}>
+            <i className="fa-solid fa-folder-open fa-3x" style={{ opacity: 0.5 }}></i>
+            <p style={{ marginTop: '12px', fontWeight: 500 }}>
               {selectedCity
-                ? `Nenhuma Ordem de Serviço em ${selectedCity} nesta aba.`
+                ? `Nenhuma Ordem de Serviço na cidade de ${selectedCity} nesta aba.`
                 : 'Nenhuma Ordem de Serviço nesta aba.'}
             </p>
           </div>
@@ -155,7 +173,7 @@ function TechnicalApp() {
           <div className="os-cards-container">
             {filteredList.map(os => (
               <OsCard
-                key={os.id_os_chamados}
+                key={`${currentTab}-${os.id_os_chamados}`}
                 os={os}
                 currentTab={currentTab}
                 onStartOs={handleStartOs}

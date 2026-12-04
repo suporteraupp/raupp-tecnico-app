@@ -1,19 +1,32 @@
+export const normalizeCityKey = (city = '') => {
+  return String(city || '')
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase();
+};
+
 export const getCityString = (obj = {}) => {
   return (obj.end_cidade || obj.cidade || obj.end_cid || obj.nome_cidade || '').trim();
 };
 
 export const extractPartnerCities = (p) => {
-  const pCities = new Set();
-  const mainCity = getCityString(p);
-  if (mainCity) pCities.add(mainCity);
+  const pCitiesMap = new Map();
+  const addCity = (city) => {
+    const key = normalizeCityKey(city);
+    if (key && !pCitiesMap.has(key)) {
+      pCitiesMap.set(key, city.trim());
+    }
+  };
 
-  if (Array.isArray(p.localizacoes)) {
+  addCity(getCityString(p));
+
+  if (Array.isArray(p?.localizacoes)) {
     p.localizacoes.forEach(l => {
-      const lCity = getCityString(l);
-      if (lCity) pCities.add(lCity);
+      addCity(getCityString(l));
     });
   }
-  return pCities;
+  return new Set(pCitiesMap.values());
 };
 
 export const buildAvailableCities = (parceiros = [], chamados = [], currentTab = 'aberto', matchesStatusFn) => {
@@ -22,8 +35,8 @@ export const buildAvailableCities = (parceiros = [], chamados = [], currentTab =
   parceiros.forEach(p => {
     const pCities = extractPartnerCities(p);
     pCities.forEach(city => {
-      const key = city.toUpperCase();
-      if (!citiesMap[key]) {
+      const key = normalizeCityKey(city);
+      if (key && !citiesMap[key]) {
         citiesMap[key] = { name: city, count: 0 };
       }
     });
@@ -33,11 +46,9 @@ export const buildAvailableCities = (parceiros = [], chamados = [], currentTab =
     const loc = c.parceiro_localizacao || {};
     const parceiro = c.parceiro || {};
     const city = getCityString(c) || getCityString(loc) || getCityString(parceiro);
-    if (city) {
-      const key = city.toUpperCase();
-      if (!citiesMap[key]) {
-        citiesMap[key] = { name: city, count: 0 };
-      }
+    const key = normalizeCityKey(city);
+    if (key && !citiesMap[key]) {
+      citiesMap[key] = { name: city, count: 0 };
     }
   });
 
@@ -45,7 +56,7 @@ export const buildAvailableCities = (parceiros = [], chamados = [], currentTab =
     parceiros.forEach(p => {
       const pCities = extractPartnerCities(p);
       pCities.forEach(city => {
-        const key = city.toUpperCase();
+        const key = normalizeCityKey(city);
         if (citiesMap[key]) {
           citiesMap[key].count += 1;
         }
@@ -60,11 +71,9 @@ export const buildAvailableCities = (parceiros = [], chamados = [], currentTab =
       const loc = c.parceiro_localizacao || {};
       const parceiro = c.parceiro || {};
       const city = getCityString(c) || getCityString(loc) || getCityString(parceiro);
-      if (city) {
-        const key = city.toUpperCase();
-        if (citiesMap[key]) {
-          citiesMap[key].count += 1;
-        }
+      const key = normalizeCityKey(city);
+      if (key && citiesMap[key]) {
+        citiesMap[key].count += 1;
       }
     });
   }

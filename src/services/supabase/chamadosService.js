@@ -32,6 +32,11 @@ export const apiFetchChamados = async (existingParceiros = null) => {
   if (osRes.error) {
     throw new Error(osRes.error.message || 'Erro ao carregar ordens de serviço no Supabase.');
   }
+  if (eqRes.error) console.warn('Aviso ao carregar equipamentos:', eqRes.error.message);
+  if (marcasRes.error) console.warn('Aviso ao carregar marcas:', marcasRes.error.message);
+  if (modelosRes.error) console.warn('Aviso ao carregar modelos:', modelosRes.error.message);
+  if (needParceirosFetch && parcRes?.error) console.warn('Aviso ao carregar parceiros:', parcRes.error.message);
+  if (needParceirosFetch && locRes?.error) console.warn('Aviso ao carregar localizações:', locRes.error.message);
 
   const marcasMap = {};
   (marcasRes.data || []).forEach(m => {
@@ -113,8 +118,10 @@ export const apiFetchChamados = async (existingParceiros = null) => {
       };
     })
     .sort((a, b) => {
-      const dateA = new Date(a.data_abertura || a.created_at || 0).getTime();
-      const dateB = new Date(b.data_abertura || b.created_at || 0).getTime();
+      const tsA = new Date(a.data_abertura || a.created_at || 0).getTime();
+      const tsB = new Date(b.data_abertura || b.created_at || 0).getTime();
+      const dateA = Number.isNaN(tsA) ? 0 : tsA;
+      const dateB = Number.isNaN(tsB) ? 0 : tsB;
       return dateB - dateA;
     });
 };
@@ -122,32 +129,49 @@ export const apiFetchChamados = async (existingParceiros = null) => {
 export const apiFetchHistoricoEquipamento = async (equipamentoId) => {
   if (!equipamentoId) return [];
 
+  const sortByDateDesc = (rows = []) =>
+    [...rows].sort((a, b) => {
+      const tsA = new Date(a.data_abertura || a.data_fechamento || a.updated_at || a.created_at || 0).getTime();
+      const tsB = new Date(b.data_abertura || b.data_fechamento || b.updated_at || b.created_at || 0).getTime();
+      return (Number.isNaN(tsB) ? 0 : tsB) - (Number.isNaN(tsA) ? 0 : tsA);
+    });
+
   try {
     await ensureAuthSession();
     const { data, error } = await supabase
       .from('os_chamados')
       .select('*, parceiro:parceiros!parceiros_id(*), parceiro_localizacao:parceiros_localizacao!parceiros_localizacao_id(*), equipamento:equipamentos!equipamentos_id(*)')
       .eq('equipamentos_id', equipamentoId)
-      .order('created_at', { ascending: false })
+      .order('data_abertura', { ascending: false })
       .limit(10);
 
-    if (!error && data) {
-      return data;
+    if (!error && Array.isArray(data)) {
+      return sortByDateDesc(data);
     }
 
     const { data: plainData, error: plainError } = await supabase
       .from('os_chamados')
       .select('*')
       .eq('equipamentos_id', equipamentoId)
-      .order('created_at', { ascending: false })
+      .order('data_abertura', { ascending: false })
       .limit(10);
 
-    if (plainError) {
-      console.warn('Erro ao buscar histórico do equipamento:', plainError);
+    if (!plainError && Array.isArray(plainData)) {
+      return sortByDateDesc(plainData);
+    }
+
+    const { data: unorderedData, error: unorderedError } = await supabase
+      .from('os_chamados')
+      .select('*')
+      .eq('equipamentos_id', equipamentoId)
+      .limit(20);
+
+    if (unorderedError) {
+      console.warn('Erro ao buscar histórico do equipamento:', unorderedError);
       return [];
     }
 
-    return plainData || [];
+    return sortByDateDesc(unorderedData || []).slice(0, 10);
   } catch (err) {
     console.warn('Erro ao buscar histórico do equipamento:', err);
     return [];
@@ -155,6 +179,9 @@ export const apiFetchHistoricoEquipamento = async (equipamentoId) => {
 };
 
 export const apiAtualizarStatusChamado = async (id, payload) => {
+  if (!id) {
+    throw new Error('Identificador da Ordem de Serviço inválido.');
+  }
   await ensureAuthSession();
 
   const cleanPayload = {};

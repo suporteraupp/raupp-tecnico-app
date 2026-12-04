@@ -3,9 +3,14 @@ import { supabase, formatAuthUser, clearLegacyAuthStorage, isSupabaseConfigured 
 const formatEmail = (input) => {
   const clean = (input || '').trim();
   if (!clean) return '';
-  if (clean.includes('@')) return clean.toLowerCase();
-  const normalized = clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  return `${normalized}@raupp.com.br`;
+  if (clean.includes('@')) return clean.replace(/\s+/g, '').toLowerCase();
+  const normalized = clean
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, '.')
+    .replace(/[^a-z0-9._-]/g, '');
+  return normalized ? `${normalized}@raupp.com.br` : '';
 };
 
 export const apiLogin = async (usuario, password) => {
@@ -97,20 +102,6 @@ export const apiSignUp = async (usuario, password) => {
   let session = data?.session;
   let user = data?.user;
 
-  if (user?.id && session) {
-    try {
-      await supabase.from('profiles').upsert({
-        id_profiles: user.id,
-        nome_completo: cleanUsuario,
-        usuario: cleanUsuario,
-        email_recuperacao: loginEmail,
-        updated_at: new Date().toISOString()
-      });
-    } catch (err) {
-      console.warn('Tabela profiles opcional:', err);
-    }
-  }
-
   if (!session) {
     try {
       const { data: loginData } = await supabase.auth.signInWithPassword({
@@ -123,6 +114,20 @@ export const apiSignUp = async (usuario, password) => {
       }
     } catch {
       // Ignora falha do autologin se precisar de confirmação por email
+    }
+  }
+
+  if (user?.id && session) {
+    try {
+      await supabase.from('profiles').upsert({
+        id_profiles: user.id,
+        nome_completo: cleanUsuario,
+        usuario: cleanUsuario,
+        email_recuperacao: loginEmail,
+        updated_at: new Date().toISOString()
+      });
+    } catch (err) {
+      console.warn('Tabela profiles opcional:', err);
     }
   }
 
