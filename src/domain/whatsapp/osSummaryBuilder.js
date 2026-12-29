@@ -213,3 +213,57 @@ export const buildWhatsappWebUrl = (waNumber, message) => {
   if (!cleanWa) return '';
   return `https://wa.me/${cleanWa}?text=${encodeURIComponent(message || '')}`;
 };
+
+export const buildRemessaDeliveryMessage = ({
+  remessa,
+  item,
+  contadorFinalAntigo,
+  contadorInicialNovo,
+  destinoAntigo = 'Em Manutenção',
+  enderecoIp = '',
+  setor = '',
+  recebedorNome = '',
+  observacoes = '',
+  tecnicoNome = ''
+}) => {
+  const cliente = remessa?.parceiro?.nome_principal || 'Cliente';
+  const codigo = remessa?.codigo || `REM #${remessa?.id_remessa || ''}`;
+  const isSwap = Boolean(item?.equipamento_antigo_id);
+  const novoNome = item?.equipamentoNovo?.fullLabel || `Equipamento #${item?.equipamento_novo_id || ''}`;
+  const antigoNome = item?.equipamentoAntigo?.fullLabel || (item?.equipamento_antigo_id ? `Equipamento #${item.equipamento_antigo_id}` : '');
+
+  const lines = [
+    '*RAUPP SOLUÇÕES EM IMPRESSÃO*',
+    isSwap ? `🔄 *COMPROVANTE DE TROCA DE EQUIPAMENTO* (${codigo})` : `📦 *COMPROVANTE DE INSTALAÇÃO* (${codigo})`,
+    '',
+    `🏢 *Cliente:* ${cliente}`
+  ];
+
+  if (remessa?.localizacao?.nome_site) {
+    lines.push(`📍 *Unidade:* ${remessa.localizacao.nome_site}`);
+  }
+
+  if (isSwap && antigoNome) {
+    const contRet =
+      contadorFinalAntigo !== undefined && contadorFinalAntigo !== null && contadorFinalAntigo !== ''
+        ? ` (Contador final: ${Number(contadorFinalAntigo).toLocaleString('pt-BR')})`
+        : '';
+    lines.push(`⬆️ *Equipamento Retirado:* ${antigoNome}${contRet}`);
+    lines.push(`📌 *Destino:* ${destinoAntigo}`);
+  }
+
+  const contInst =
+    contadorInicialNovo !== undefined && contadorInicialNovo !== null && contadorInicialNovo !== ''
+      ? ` (Contador inicial: ${Number(contadorInicialNovo).toLocaleString('pt-BR')})`
+      : '';
+  lines.push(`⬇️ *Equipamento Instalado:* ${novoNome}${contInst}`);
+
+  if (setor) lines.push(`🏷️ *Setor:* ${setor}`);
+  if (enderecoIp) lines.push(`🌐 *IP de Rede:* ${enderecoIp}`);
+  if (recebedorNome) lines.push(`✍️ *Recebido / Conferido por:* ${recebedorNome}`);
+  if (observacoes) lines.push(`📝 *Observações:* ${observacoes}`);
+  if (tecnicoNome) lines.push(`👨‍🔧 *Técnico:* ${tecnicoNome}`);
+
+  lines.push('', 'Qualquer dúvida, estamos à disposição!');
+  return lines.join('\n');
+};

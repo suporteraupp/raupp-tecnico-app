@@ -1,13 +1,12 @@
 import { supabase, ensureAuthSession } from './client';
 import { apiFetchEquipamentosParaInstalacao } from './equipamentosService';
-
-const INACTIVE_CONTRACT_ITEM_STATUSES = ['retirado', 'inativo', 'cancelado', 'substituido', 'substituído', 'encerrado'];
-
-const isActiveContractItem = (item) => {
-  if (!item || item.data_retirada) return false;
-  const st = String(item.status || '').trim().toLowerCase();
-  return !st || !INACTIVE_CONTRACT_ITEM_STATUSES.includes(st);
-};
+import {
+  isActiveContractItem,
+  fetchAllPages,
+  runWithStatusFallback,
+  closeContractItemRow,
+  fetchSharedCatalog
+} from './shared';
 
 export const normalizeRemessaStatusGroup = (rawStatus) => {
   const s = String(rawStatus || '')
@@ -32,51 +31,6 @@ export const normalizeRemessaStatusGroup = (rawStatus) => {
   return 'ativa';
 };
 
-async function runWithStatusFallback(executor, candidates) {
-  let lastError = null;
-  for (const statusVal of candidates) {
-    const res = await executor(statusVal);
-    if (!res?.error) {
-      return { data: res?.data ?? null, statusUsed: statusVal, error: null };
-    }
-    lastError = res.error;
-    const msg = String(res.error.message || '').toLowerCase();
-    const isCheckError = String(res.error.code || '') === '23514' || msg.includes('check constraint');
-    if (!isCheckError) {
-      return { data: null, statusUsed: null, error: res.error };
-    }
-  }
-  return { data: null, statusUsed: null, error: lastError };
-}
-
-async function closeContractItemRow(itemId, todayDate, nowIso) {
-  const res = await runWithStatusFallback(
-    (statusVal) =>
-      supabase
-        .from('contratos_itens')
-        .update({
-          status: statusVal,
-          data_retirada: todayDate,
-          updated_at: nowIso
-        })
-        .eq('id_contratos_itens', itemId),
-    ['Substituído', 'Retirado', 'Inativo']
-  );
-
-  if (!res.error) return { ok: true };
-
-  const { error: fallbackErr } = await supabase
-    .from('contratos_itens')
-    .update({
-      data_retirada: todayDate,
-      updated_at: nowIso
-    })
-    .eq('id_contratos_itens', itemId);
-
-  if (fallbackErr) return { ok: false, error: fallbackErr.message };
-  return { ok: true };
-}
-
 function generateRemessaCode() {
   const now = new Date();
   const y = now.getFullYear();
@@ -86,28 +40,27 @@ function generateRemessaCode() {
   return `REM-${y}${m}${d}-${rand}`;
 }
 
-export const apiFetchRemessas = async (existingParceiros = null) => {
+export const apiFetchRemessas = async (existingParceiros = null, sharedCatalog = null) => {
   await ensureAuthSession();
 
-  const queries = [
-    supabase.from('equipamentos_remessas').select('*').order('created_at', { ascending: false }),
-    supabase.from('equipamentos_remessas_itens').select('*').order('created_at', { ascending: true }),
-    supabase
-      .from('equipamentos')
-      .select('id_equipamentos, patrimonio, numero_serie, status, localizacao_id, marca_id, modelo_id, detalhes_equipamento'),
-    supabase.from('equipamentos_marcas').select('id_marca, nome_marca'),
-    supabase.from('equipamentos_modelos').select('id_modelo, nome_modelo'),
-    supabase.from('contratos').select('id_contratos, numero_contrato, parceiros_id, status')
-  ];
-
   const needParceiros = !Array.isArray(existingParceiros);
-  if (needParceiros) {
-    queries.push(supabase.from('parceiros').select('*'));
-    queries.push(supabase.from('parceiros_localizacao').select('*'));
-  }
-
-  const results = await Promise.all(queries);
-  const [remRes, itensRes, eqRes, marcasRes, modelosRes, contRes, parcRes, locRes] = results;
+  const [remRes, itensRes, catalog, parcRes, locRes] = await Promise.all([
+    fetchAllPages(() =>
+      supabase.from('equipamentos_remessas').select('*').order('created_at', { ascending: false })
+    ),
+    fetchAllPages(() =>
+      supabase.from('equipamentos_remessas_itens').select('*').order('created_at', { ascending: true })
+    ),
+    sharedCatalog ? Promise.resolve(sharedCatalog) : fetchSharedCatalog(),
+    needParceiros
+      ? fetchAllPages(() => supabase.from('parceiros').select('*').order('id_parceiros', { ascending: true }))
+      : Promise.resolve(null),
+    needParceiros
+      ? fetchAllPages(() =>
+          supabase.from('parceiros_localizacao').select('*').order('id_parceiros_localizacao', { ascending: true })
+        )
+      : Promise.resolve(null)
+  ]);
 
   if (remRes.error) {
     throw new Error(remRes.error.message || 'Erro ao carregar remessas e reservas.');
@@ -116,42 +69,24 @@ export const apiFetchRemessas = async (existingParceiros = null) => {
     console.warn('Aviso ao carregar itens de remessas:', itensRes.error.message);
   }
 
-  const marcasMap = {};
-  (marcasRes.data || []).forEach((m) => {
-    if (m.id_marca) marcasMap[String(m.id_marca)] = m.nome_marca || '';
-  });
-
-  const modelosMap = {};
-  (modelosRes.data || []).forEach((m) => {
-    if (m.id_modelo) modelosMap[String(m.id_modelo)] = m.nome_modelo || '';
-  });
-
   const eqMap = {};
-  (eqRes.data || []).forEach((eq) => {
-    if (!eq.id_equipamentos) return;
-    const marca = eq.marca_id ? marcasMap[String(eq.marca_id)] || '' : '';
-    const modelo = eq.modelo_id ? modelosMap[String(eq.modelo_id)] || '' : '';
-    const nome = [marca, modelo].filter(Boolean).join(' ').trim() || eq.detalhes_equipamento || 'Equipamento';
-    const meta = [
-      eq.patrimonio ? `Pat. ${eq.patrimonio}` : '',
-      eq.numero_serie ? `Série ${eq.numero_serie}` : ''
-    ]
-      .filter(Boolean)
-      .join(' · ');
-
+  Object.values(catalog.maps.eqMapById || {}).forEach((eq) => {
     eqMap[String(eq.id_equipamentos)] = {
       id: eq.id_equipamentos,
       patrimonio: eq.patrimonio || '',
       numeroSerie: eq.numero_serie || '',
       status: eq.status || '',
       localizacaoId: eq.localizacao_id || null,
-      nome,
-      fullLabel: meta ? `${nome} (${meta})` : nome
+      marca: eq.marca || '',
+      modelo: eq.modelo || '',
+      contadorInicial: Number(eq.contador_inicial) || 0,
+      nome: eq.nome,
+      fullLabel: eq.fullLabel
     };
   });
 
   const contratosMap = {};
-  (contRes.data || []).forEach((c) => {
+  (catalog.contratos || []).forEach((c) => {
     if (c.id_contratos != null) contratosMap[String(c.id_contratos)] = c;
   });
 
@@ -801,5 +736,75 @@ export const apiCancelarRemessa = async ({ remessa, motivo = '', tecnicoNome = '
   return {
     success: true,
     equipamentosLiberados: pendingItems.filter((it) => Boolean(it.equipamento_novo_id)).length
+  };
+};
+
+export const apiConcluirRemessaVinculadaPorOs = async ({
+  remessaId,
+  remessaItemId,
+  destinoAntigo = 'Em Manutenção',
+  enderecoIp = '',
+  contadorFinalAntigo = 0,
+  contadorInicialNovo = 0,
+  hasAntigo = true,
+  numeroOs = ''
+}) => {
+  if (!remessaId || !remessaItemId) return { ok: true, skipped: true };
+
+  await ensureAuthSession();
+  const nowIso = new Date().toISOString();
+  const todayDate = nowIso.slice(0, 10);
+  const destinoValido = destinoAntigo === 'Disponível' ? 'Disponível' : 'Em Manutenção';
+  const cleanIp = String(enderecoIp || '').trim() || null;
+  const osNote = numeroOs ? `Efetivado via OS #${numeroOs}` : 'Efetivado via fechamento de OS';
+
+  const updItemRes = await runWithStatusFallback(
+    (statusVal) =>
+      supabase
+        .from('equipamentos_remessas_itens')
+        .update({
+          status: statusVal,
+          destino_antigo: hasAntigo ? destinoValido : null,
+          endereco_ip: cleanIp,
+          contador_inicial_novo: Math.max(0, parseInt(contadorInicialNovo, 10) || 0),
+          contador_final_antigo: hasAntigo
+            ? Math.max(0, parseInt(contadorFinalAntigo, 10) || 0)
+            : null,
+          data_retirada: hasAntigo ? todayDate : null,
+          observacoes: osNote,
+          updated_at: nowIso
+        })
+        .eq('id_remessa_item', remessaItemId),
+    ['Concluído', 'Instalado', 'Efetivado', 'Entregue', 'concluido']
+  );
+
+  const { data: allItems } = await supabase
+    .from('equipamentos_remessas_itens')
+    .select('id_remessa_item, status')
+    .eq('remessa_id', remessaId);
+
+  const hasPendingItem = (allItems || []).some(
+    (it) =>
+      String(it.id_remessa_item) !== String(remessaItemId) &&
+      normalizeRemessaStatusGroup(it.status) === 'ativa'
+  );
+
+  if (!hasPendingItem) {
+    await runWithStatusFallback(
+      (statusVal) =>
+        supabase
+          .from('equipamentos_remessas')
+          .update({
+            status: statusVal,
+            updated_at: nowIso
+          })
+          .eq('id_remessa', remessaId),
+      ['Concluída', 'Concluído', 'Finalizada', 'Entregue', 'Efetivada', 'concluida']
+    );
+  }
+
+  return {
+    ok: !updItemRes.error,
+    error: updItemRes.error?.message || null
   };
 };

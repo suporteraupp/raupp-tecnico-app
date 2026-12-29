@@ -5,7 +5,27 @@ import { OsChecklistSummary } from './OsChecklistSummary';
 
 const KNOWN_PRIO_CLASSES = new Set(['urgente', 'alta', 'normal', 'baixa']);
 
-export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpenHistory }) {
+function getBrandStyle(brand = '') {
+  const b = (brand || '').toLowerCase();
+  if (b.includes('hp')) return { bg: '#0284c7', color: '#ffffff' };
+  if (b.includes('samsung')) return { bg: '#1d4ed8', color: '#ffffff' };
+  if (b.includes('brother')) return { bg: '#0369a1', color: '#ffffff' };
+  if (b.includes('kyocera')) return { bg: '#b91c1c', color: '#ffffff' };
+  if (b.includes('lexmark')) return { bg: '#047857', color: '#ffffff' };
+  if (b.includes('epson')) return { bg: '#1e3a8a', color: '#ffffff' };
+  if (b.includes('ricoh')) return { bg: '#be123c', color: '#ffffff' };
+  if (b.includes('canon')) return { bg: '#b91c1c', color: '#ffffff' };
+  return { bg: 'var(--raupp-blue-primary)', color: '#ffffff' };
+}
+
+export function OsCard({
+  os,
+  currentTab,
+  clientRemessas = [],
+  onStartOs,
+  onOpenSignatureModal,
+  onOpenHistory
+}) {
   const [expanded, setExpanded] = useState(currentTab === 'em_atendimento');
   const [starting, setStarting] = useState(false);
 
@@ -20,8 +40,12 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .trim();
-  const prioClass = `prio-${KNOWN_PRIO_CLASSES.has(normalizedPrio) ? normalizedPrio : 'normal'}`;
-  const numOsFormatted = os.numero_os ? `OS #${os.numero_os}` : `OS #${String(os.id_os_chamados || '').substring(0, 8).toUpperCase()}`;
+  const safePrio = KNOWN_PRIO_CLASSES.has(normalizedPrio) ? normalizedPrio : 'normal';
+  const cardPriorityModifier =
+    safePrio === 'urgente' ? 'os-card--urgente' : safePrio === 'alta' ? 'os-card--alta' : '';
+  const numOsFormatted = os.numero_os
+    ? `OS #${os.numero_os}`
+    : `OS #${String(os.id_os_chamados || '').substring(0, 8).toUpperCase()}`;
 
   const handleStartClick = async () => {
     if (starting) return;
@@ -46,7 +70,6 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
   const endBairro = loc.end_bairro || parceiro.end_bairro || '';
   const endCid = loc.end_cidade || parceiro.end_cidade || '';
   const endUf = loc.end_uf || parceiro.end_uf || '';
-
   const localNome = loc.nome_site && loc.nome_site !== 'Principal' ? loc.nome_site : '';
 
   const partesEndereco = [
@@ -60,161 +83,168 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
   const enderecoCompleto = partesEndereco.join(' - ');
   const mapsUrl = enderecoCompleto ? `https://maps.google.com/?q=${encodeURIComponent(enderecoCompleto)}` : '#';
 
-  // Tratamento do Laudo Técnico + Assinatura Digital embutida
   const {
     laudoPrincipal: laudoTexto,
     assinaturaSrc: validSignatureSrc
   } = parseClosedOsLaudo(os.laudo_tecnico, os.medidor_atendimento);
 
-  const getBrandBadgeStyle = (brand = '') => {
-    const b = (brand || '').toLowerCase();
-    if (b.includes('hp')) return { bg: 'linear-gradient(135deg, #0096d6, #007bba)', color: '#ffffff', shadow: 'rgba(0, 150, 214, 0.4)' };
-    if (b.includes('samsung')) return { bg: 'linear-gradient(135deg, #1428a0, #0c1b75)', color: '#ffffff', shadow: 'rgba(20, 40, 160, 0.4)' };
-    if (b.includes('brother')) return { bg: 'linear-gradient(135deg, #005696, #003e6d)', color: '#ffffff', shadow: 'rgba(0, 86, 150, 0.4)' };
-    if (b.includes('kyocera')) return { bg: 'linear-gradient(135deg, #d01b1b, #a61212)', color: '#ffffff', shadow: 'rgba(208, 27, 27, 0.4)' };
-    if (b.includes('lexmark')) return { bg: 'linear-gradient(135deg, #008744, #006332)', color: '#ffffff', shadow: 'rgba(0, 135, 68, 0.4)' };
-    if (b.includes('epson')) return { bg: 'linear-gradient(135deg, #003399, #002266)', color: '#ffffff', shadow: 'rgba(0, 51, 153, 0.4)' };
-    if (b.includes('ricoh')) return { bg: 'linear-gradient(135deg, #cf142b, #9e0e1e)', color: '#ffffff', shadow: 'rgba(207, 20, 43, 0.4)' };
-    if (b.includes('canon')) return { bg: 'linear-gradient(135deg, #cc0000, #990000)', color: '#ffffff', shadow: 'rgba(204, 0, 0, 0.4)' };
-    return { bg: 'linear-gradient(135deg, #00a2e8, #0284c7)', color: '#ffffff', shadow: 'rgba(0, 162, 232, 0.4)' };
-  };
+  const brandStyle = getBrandStyle(detectedBrand);
+  const equipamentoId = os.equipamentos_id || equip.id_equipamentos;
 
-  const brandStyle = getBrandBadgeStyle(detectedBrand);
+  const activeRemessaItems =
+    currentTab !== 'concluido' && clientRemessas.length > 0
+      ? clientRemessas.flatMap((rem) =>
+          (rem.itens || [])
+            .filter((it) => it.statusGroup === 'ativa')
+            .map((it) => ({
+              key: `${rem.id_remessa}-${it.id_remessa_item}`,
+              codigo: rem.codigo || `REM #${rem.id_remessa}`,
+              novoLabel: it.equipamentoNovo?.fullLabel || `Equipamento #${it.equipamento_novo_id}`,
+              matchesThisMachine:
+                it.equipamento_antigo_id != null &&
+                String(it.equipamento_antigo_id) === String(equipamentoId || '')
+            }))
+        )
+      : [];
 
   return (
-    <div className="os-card" style={{ padding: '16px 18px', transition: 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)' }}>
-      {/* Cabeçalho do Card (Visão Compacta Sempre Visível) */}
-      <div className="os-card-top" style={{ marginBottom: '10px' }}>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <span className="os-tag" style={{ boxShadow: '0 2px 8px rgba(56, 189, 248, 0.15)' }}>{numOsFormatted}</span>
-          <span className={`badge-prio ${prioClass}`}>
-            {os.prioridade === 'Urgente' && '🔥 '}
-            {os.prioridade === 'Alta' && '⚡ '}
+    <article className={`os-card ${cardPriorityModifier}`}>
+      {/* Cabeçalho com metadados limpos */}
+      <div className="os-card-top">
+        <div className="meta-inline-row">
+          <span className="os-num-label">{numOsFormatted}</span>
+          <span className="meta-sep" aria-hidden="true">·</span>
+          <span className={`prio-text prio-text--${safePrio}`}>
+            {safePrio === 'urgente' && <i className="fa-solid fa-triangle-exclamation" style={{ marginRight: '4px' }}></i>}
+            {safePrio === 'alta' && <i className="fa-solid fa-bolt" style={{ marginRight: '4px' }}></i>}
             {os.prioridade || 'Normal'}
           </span>
+          {endCid && (
+            <>
+              <span className="meta-sep" aria-hidden="true">·</span>
+              <span>{endCid}</span>
+            </>
+          )}
         </div>
 
         <button
+          type="button"
           className="btn-expand-toggle"
+          aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
-          style={{
-            background: expanded ? 'rgba(56, 189, 248, 0.16)' : 'rgba(255, 255, 255, 0.06)',
-            border: `1px solid ${expanded ? 'rgba(56, 189, 248, 0.4)' : 'rgba(255, 255, 255, 0.12)'}`,
-            color: '#38bdf8',
-            padding: '5px 12px',
-            borderRadius: '20px',
-            fontSize: '0.78rem',
-            fontWeight: 700,
-            cursor: 'pointer',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '6px',
-            transition: 'all 0.2s ease'
-          }}
         >
-          {expanded ? (
-            <>
-              <i className="fa-solid fa-chevron-up"></i> Recolher
-            </>
-          ) : (
-            <>
-              <i className="fa-solid fa-chevron-down"></i> Detalhes
-            </>
-          )}
+          <i className={`fa-solid ${expanded ? 'fa-chevron-up' : 'fa-chevron-down'}`}></i>
+          <span>{expanded ? 'Recolher' : 'Detalhes'}</span>
         </button>
       </div>
 
-      <div className="client-title" style={{ fontSize: '1.12rem', marginBottom: '6px', letterSpacing: '-0.01em' }}>
+      <h3 className="client-title">
         {parceiro.nome_principal || 'Cliente Não Identificado'}
-      </div>
+      </h3>
 
-      {/* Nome e Marca da Impressora Destacados */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '8px',
-        marginBottom: '10px',
-        flexWrap: 'wrap',
-        background: 'rgba(7, 11, 18, 0.5)',
-        padding: '8px 12px',
-        borderRadius: '12px',
-        border: '1px solid rgba(255, 255, 255, 0.05)'
-      }}>
-        <i className="fa-solid fa-print" style={{ color: '#38bdf8', fontSize: '0.95rem' }}></i>
-        {detectedBrand && (
-          <span style={{
-            background: brandStyle.bg,
-            color: brandStyle.color,
-            boxShadow: `0 2px 8px ${brandStyle.shadow}`,
-            padding: '2px 9px',
-            borderRadius: '6px',
-            fontSize: '0.74rem',
-            fontWeight: 800,
-            letterSpacing: '0.5px',
-            textTransform: 'uppercase'
-          }}>
-            {detectedBrand}
-          </span>
-        )}
-        <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#f8fafc' }}>
-          {fullPrinterName}
-        </span>
-        {numSerie && (
-          <span style={{
-            fontSize: '0.76rem',
-            color: '#94a3b8',
-            marginLeft: 'auto',
-            background: 'rgba(255, 255, 255, 0.05)',
-            padding: '2px 8px',
-            borderRadius: '6px',
-            border: '1px solid rgba(255, 255, 255, 0.08)'
-          }}>
-            Série: <strong style={{ color: '#e2e8f0' }}>{numSerie}</strong>
-          </span>
+      {/* Bloco Único de Equipamento (sem duplicidade ao expandir) */}
+      <div className="equipment-strip">
+        <div className="equipment-strip-info">
+          <i className="fa-solid fa-print" style={{ color: 'var(--accent-text)', fontSize: '0.9rem' }}></i>
+          {detectedBrand && (
+            <span
+              className="equipment-brand-label"
+              style={{ background: brandStyle.bg, color: brandStyle.color }}
+            >
+              {detectedBrand}
+            </span>
+          )}
+          <span className="equipment-name">{fullPrinterName}</span>
+          {numSerie && (
+            <span className="equipment-serial">
+              <span className="meta-sep" aria-hidden="true">· </span>
+              Série {numSerie}
+            </span>
+          )}
+        </div>
+
+        {onOpenHistory && equipamentoId && (
+          <button
+            type="button"
+            className="btn-mobile btn-call btn-mobile--compact"
+            onClick={() => onOpenHistory(equipamentoId, fullPrinterName, numSerie)}
+            title="Ver Histórico de Manutenções deste Equipamento"
+          >
+            <i className="fa-solid fa-clock-rotate-left"></i> Histórico
+          </button>
         )}
       </div>
 
-      {/* Problema Resumido */}
-      <div style={{
-        fontSize: '0.86rem',
-        color: '#cbd5e1',
-        marginBottom: '8px',
-        lineHeight: '1.4',
-        display: '-webkit-box',
-        WebkitLineClamp: expanded ? 'none' : '2',
-        WebkitBoxOrient: 'vertical',
-        overflow: 'hidden'
-      }}>
-        <strong style={{ color: '#60a5fa' }}>Problema:</strong> {os.descricao_problema || 'Não informado'}
+      {/* Aviso de Remessa / Máquina Reservada */}
+      {activeRemessaItems.length > 0 && (
+        <div className="remessa-alert-banner">
+          <div className="remessa-alert-title">
+            <i className="fa-solid fa-truck-ramp-box"></i>
+            <span>
+              {activeRemessaItems.length === 1
+                ? 'Máquina reservada em Remessa para este cliente'
+                : `${activeRemessaItems.length} máquinas reservadas em Remessa para este cliente`}
+            </span>
+          </div>
+          {activeRemessaItems.slice(0, 2).map((item) => (
+            <div key={item.key} style={{ lineHeight: 1.35 }}>
+              <strong style={{ color: 'var(--warn-text)' }}>{item.codigo}:</strong> {item.novoLabel}
+              {item.matchesThisMachine && (
+                <span style={{ color: 'var(--ok-text)', fontWeight: 700 }}> (troca desta máquina)</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Problema Relatado */}
+      <div
+        style={{
+          fontSize: '0.86rem',
+          color: 'var(--text-body)',
+          marginBottom: '6px',
+          lineHeight: 1.45,
+          display: '-webkit-box',
+          WebkitLineClamp: expanded ? 'none' : '2',
+          WebkitBoxOrient: 'vertical',
+          overflow: 'hidden'
+        }}
+      >
+        <strong style={{ color: 'var(--accent-text)' }}>Problema:</strong>{' '}
+        {os.descricao_problema || 'Não informado'}
       </div>
 
-      {/* Ações diretas rápidas de fluxo */}
+      {/* Ação Rápida quando recolhido */}
       {!expanded && (
-        <div style={{ marginTop: '10px', display: 'flex', gap: '8px' }}>
+        <div className="actions-grid">
           {currentTab === 'aberto' && (
             <button
               type="button"
               className="btn-mobile btn-start"
               onClick={handleStartClick}
               disabled={starting}
-              style={{ padding: '9px 14px', fontSize: '0.86rem' }}
             >
-              <i className={`fa-solid ${starting ? 'fa-spinner fa-spin' : 'fa-play'}`}></i>{' '}
-              {starting ? 'Iniciando...' : 'Iniciar Atendimento'}
+              <i className={`fa-solid ${starting ? 'fa-spinner fa-spin' : 'fa-play'}`}></i>
+              <span>{starting ? 'Iniciando...' : 'Iniciar Atendimento'}</span>
             </button>
           )}
 
           {currentTab === 'em_atendimento' && (
-            <button className="btn-mobile btn-complete" onClick={() => onOpenSignatureModal(os)} style={{ padding: '9px 14px', fontSize: '0.86rem' }}>
-              <i className="fa-solid fa-signature"></i> Concluir & Coletar Assinatura
+            <button
+              type="button"
+              className="btn-mobile btn-complete"
+              onClick={() => onOpenSignatureModal(os)}
+            >
+              <i className="fa-solid fa-signature"></i>
+              <span>Concluir e Assinar</span>
             </button>
           )}
         </div>
       )}
 
-      {/* Área Expandida (Detalhes Completos) */}
+      {/* Área Expandida */}
       {expanded && (
-        <div style={{ animation: 'fadeIn 0.2s ease-out', marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed rgba(255,255,255,0.1)' }}>
+        <div className="card-divider" style={{ animation: 'fadeIn 0.18s ease-out' }}>
           {enderecoCompleto && (
             <div className="card-detail-row">
               <i className="fa-solid fa-location-dot"></i>
@@ -222,68 +252,12 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
             </div>
           )}
 
-          <div className="equipment-chip-box" style={{ justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <i className="fa-solid fa-print" style={{ color: '#60a5fa' }}></i>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                  {detectedBrand && (
-                    <span style={{
-                      background: 'linear-gradient(135deg, #00a2e8, #0284c7)',
-                      color: '#ffffff',
-                      padding: '2px 8px',
-                      borderRadius: '6px',
-                      fontSize: '0.72rem',
-                      fontWeight: 800,
-                      letterSpacing: '0.5px',
-                      textTransform: 'uppercase'
-                    }}>
-                      {detectedBrand}
-                    </span>
-                  )}
-                  <span className="equipment-chip" style={{ fontSize: '0.88rem', fontWeight: 700 }}>
-                    {fullPrinterName}
-                  </span>
-                </div>
-                {numSerie && (
-                  <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '3px' }}>
-                    Série: <strong style={{ color: '#f1f5f9' }}>{numSerie}</strong>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {onOpenHistory && (os.equipamentos_id || equip.id_equipamentos) && (
-              <button
-                type="button"
-                onClick={() => onOpenHistory(os.equipamentos_id || equip.id_equipamentos, fullPrinterName, numSerie)}
-                style={{
-                  background: 'rgba(56, 189, 248, 0.12)',
-                  border: '1px solid rgba(56, 189, 248, 0.3)',
-                  color: '#38bdf8',
-                  padding: '4px 9px',
-                  borderRadius: '10px',
-                  fontSize: '0.74rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  whiteSpace: 'nowrap'
-                }}
-                title="Ver Histórico de Manutenções deste Equipamento"
-              >
-                <i className="fa-solid fa-clock-rotate-left"></i> Histórico
-              </button>
-            )}
-          </div>
-
           {os.tecnico_nome && (
             <div className="card-detail-row">
-              <i className="fa-solid fa-user-gear" style={{ color: '#38bdf8' }}></i>
+              <i className="fa-solid fa-user-gear"></i>
               <span>
                 {currentTab === 'em_atendimento' ? 'Em atendimento por:' : 'Técnico:'}{' '}
-                <strong style={{ color: '#fff' }}>{os.tecnico_nome}</strong>
+                <strong style={{ color: 'var(--text-primary)' }}>{os.tecnico_nome}</strong>
               </span>
             </div>
           )}
@@ -291,28 +265,29 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
           {os.solicitante_nome && (
             <div className="card-detail-row">
               <i className="fa-solid fa-user"></i>
-              <span>Solicitante: <strong style={{ color: '#fff' }}>{os.solicitante_nome}</strong> {foneCliente ? `(${foneCliente})` : ''}</span>
+              <span>
+                Solicitante: <strong style={{ color: 'var(--text-primary)' }}>{os.solicitante_nome}</strong>
+                {foneCliente ? ` (${foneCliente})` : ''}
+              </span>
             </div>
           )}
 
           {laudoTexto && (
             <div className="laudo-box">
-              <strong style={{ color: '#34d399', fontSize: '0.75rem', display: 'block', textTransform: 'uppercase', marginBottom: '4px' }}>
-                <i className="fa-solid fa-clipboard-check" style={{ marginRight: '4px', color: '#34d399' }}></i> Laudo Técnico:
+              <strong style={{ color: 'var(--ok-text)', fontSize: '0.76rem', display: 'block', marginBottom: '4px' }}>
+                <i className="fa-solid fa-clipboard-check" style={{ marginRight: '5px' }}></i>
+                Laudo Técnico
               </strong>
-              <span style={{ color: '#f1f5f9', whiteSpace: 'pre-wrap' }}>{laudoTexto}</span>
+              <span style={{ whiteSpace: 'pre-wrap' }}>{laudoTexto}</span>
 
               {validSignatureSrc && (
-                <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed rgba(52, 211, 153, 0.3)' }}>
-                  <strong style={{ color: '#60a5fa', fontSize: '0.72rem', display: 'block', textTransform: 'uppercase', marginBottom: '6px' }}>
-                    <i className="fa-solid fa-signature" style={{ marginRight: '4px', color: '#60a5fa' }}></i> Assinatura Digital do Cliente:
+                <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px solid var(--ok-border)' }}>
+                  <strong style={{ color: 'var(--accent-text)', fontSize: '0.74rem', display: 'block', marginBottom: '6px' }}>
+                    <i className="fa-solid fa-signature" style={{ marginRight: '4px' }}></i>
+                    Assinatura Digital do Cliente
                   </strong>
-                  <div style={{ background: '#ffffff', borderRadius: '6px', padding: '6px 12px', display: 'inline-block', maxWidth: '100%' }}>
-                    <img
-                      src={validSignatureSrc}
-                      alt="Assinatura do Cliente"
-                      style={{ maxHeight: '65px', display: 'block', maxWidth: '100%', objectFit: 'contain' }}
-                    />
+                  <div className="closed-os-signature-wrap">
+                    <img src={validSignatureSrc} alt="Assinatura do Cliente" />
                   </div>
                 </div>
               )}
@@ -337,20 +312,30 @@ export function OsCard({ os, currentTab, onStartOs, onOpenSignatureModal, onOpen
             )}
 
             {currentTab === 'aberto' && (
-              <button type="button" className="btn-mobile btn-start" onClick={handleStartClick} disabled={starting}>
-                <i className={`fa-solid ${starting ? 'fa-spinner fa-spin' : 'fa-play'}`}></i>{' '}
-                {starting ? 'Iniciando...' : 'Iniciar Atendimento'}
+              <button
+                type="button"
+                className="btn-mobile btn-start"
+                onClick={handleStartClick}
+                disabled={starting}
+              >
+                <i className={`fa-solid ${starting ? 'fa-spinner fa-spin' : 'fa-play'}`}></i>
+                <span>{starting ? 'Iniciando...' : 'Iniciar Atendimento'}</span>
               </button>
             )}
 
             {currentTab === 'em_atendimento' && (
-              <button className="btn-mobile btn-complete" onClick={() => onOpenSignatureModal(os)}>
-                <i className="fa-solid fa-signature"></i> Concluir & Coletar Assinatura
+              <button
+                type="button"
+                className="btn-mobile btn-complete"
+                onClick={() => onOpenSignatureModal(os)}
+              >
+                <i className="fa-solid fa-signature"></i>
+                <span>Concluir e Assinar</span>
               </button>
             )}
           </div>
         </div>
       )}
-    </div>
+    </article>
   );
 }

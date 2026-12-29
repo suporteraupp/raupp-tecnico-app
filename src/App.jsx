@@ -3,9 +3,11 @@ import { ToastProvider } from './context/ToastContext';
 import { AuthProvider } from './context/AuthContext';
 import { useAuth } from './hooks/useAuth';
 import { useToast } from './hooks/useToast';
+import { useTheme } from './hooks/useTheme';
 import { useEstoqueVolante } from './hooks/useEstoqueVolante';
 import { useChamados } from './hooks/useChamados';
 import { useRemessas } from './hooks/useRemessas';
+import { extractPrinterInfo } from './domain/equipamentos/brandDetector';
 
 import { Login } from './components/Login';
 import { Header } from './components/Header';
@@ -21,23 +23,36 @@ import { WhatsappReceiptModal } from './components/WhatsappReceiptModal';
 import { ReturnEquipmentModal } from './components/ReturnEquipmentModal';
 import { AssignEquipmentModal } from './components/AssignEquipmentModal';
 import { RemessasView } from './components/RemessasView';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import {
   apiDevolverEquipamentoEstoque,
   apiVincularEquipamentoCliente
 } from './services/supabase/equipamentosService';
 
+const CHAMADO_TABS = new Set(['aberto', 'em_atendimento', 'concluido']);
+
 function TechnicalApp() {
   const { user, loading: authLoading, logout } = useAuth();
   const { showToast } = useToast();
+  const { theme, toggleTheme } = useTheme();
   const { maletaMetrics, updateMaletaMetrics } = useEstoqueVolante();
 
   const [currentTab, setCurrentTab] = useState('aberto');
+  const [lastChamadoTab, setLastChamadoTab] = useState('aberto');
   const [selectedCity, setSelectedCity] = useState('');
+  const [osSearchTerm, setOsSearchTerm] = useState('');
   const [activeOsForSignature, setActiveOsForSignature] = useState(null);
   const [historyModalData, setHistoryModalData] = useState(null);
   const [whatsappReceipt, setWhatsappReceipt] = useState(null);
   const [returnModalState, setReturnModalState] = useState(null);
   const [assignPartnerTarget, setAssignPartnerTarget] = useState(null);
+
+  const handleChangeTab = useCallback((nextTab) => {
+    setCurrentTab(nextTab);
+    if (CHAMADO_TABS.has(nextTab)) {
+      setLastChamadoTab(nextTab);
+    }
+  }, []);
 
   const {
     loading: dataLoading,
@@ -63,14 +78,14 @@ function TechnicalApp() {
   } = useRemessas({
     showToast,
     onAfterMutation: async () => {
-      const updatedParceiros = await loadData();
-      await loadRemessas(updatedParceiros);
+      const { parceiros: updatedParceiros, catalog } = await loadData();
+      await loadRemessas(updatedParceiros, catalog);
     }
   });
 
   const refreshAll = useCallback(async () => {
-    const loadedParceiros = await loadData();
-    await loadRemessas(loadedParceiros);
+    const { parceiros: loadedParceiros, catalog } = await loadData();
+    await loadRemessas(loadedParceiros, catalog);
   }, [loadData, loadRemessas]);
 
   useEffect(() => {
@@ -87,6 +102,52 @@ function TechnicalApp() {
     [getFilteredData, currentTab, selectedCity]
   );
 
+  const visibleOsList = useMemo(() => {
+    const base = filteredData.filteredList || [];
+    if (currentTab !== 'aberto' && currentTab !== 'em_atendimento') {
+      return base;
+    }
+    const term = osSearchTerm.trim().toLowerCase();
+    if (!term) return base;
+
+    return base.filter((os) => {
+      const numOs = String(os.numero_os || os.id_os_chamados || '').toLowerCase();
+      const cliente = String(os.parceiro?.nome_principal || os.solicitante_nome || '').toLowerCase();
+      const cidade = String(os.parceiro_localizacao?.end_cidade || os.parceiro?.end_cidade || '').toLowerCase();
+      const problema = String(os.descricao_problema || '').toLowerCase();
+      const { fullPrinterName, numSerie } = extractPrinterInfo(os.equipamento || {}, os);
+
+      return (
+        numOs.includes(term) ||
+        cliente.includes(term) ||
+        cidade.includes(term) ||
+        problema.includes(term) ||
+        fullPrinterName.toLowerCase().includes(term) ||
+        String(numSerie || '').toLowerCase().includes(term)
+      );
+    });
+  }, [filteredData.filteredList, currentTab, osSearchTerm]);
+
+  const activeRemessasByPartner = useMemo(() => {
+    const map = new Map();
+    (remessas || []).forEach((rem) => {
+      if (rem.statusGroup !== 'ativa' || rem.parceiro_id == null) return;
+      const key = String(rem.parceiro_id);
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(rem);
+    });
+    return map;
+  }, [remessas]);
+
+  const getClientActiveRemessas = useCallback(
+    (osObj) => {
+      const pid = osObj?.parceiros_id ?? osObj?.parceiro_id ?? osObj?.parceiro?.id_parceiros;
+      if (pid == null) return [];
+      return activeRemessasByPartner.get(String(pid)) || [];
+    },
+    [activeRemessasByPartner]
+  );
+
   const handleOpenHistory = (equipamentoId, equipamentoLabel, numeroSerie) => {
     setHistoryModalData({ equipamentoId, equipamentoLabel, numeroSerie });
   };
@@ -94,7 +155,7 @@ function TechnicalApp() {
   const handleStartOs = async (osId) => {
     const ok = await startOs(osId);
     if (ok) {
-      setCurrentTab('em_atendimento');
+      handleChangeTab('em_atendimento');
     }
   };
 
@@ -125,11 +186,23 @@ function TechnicalApp() {
       trocaOptions
     );
     setActiveOsForSignature(null);
-    setCurrentTab('concluido');
+    handleChangeTab('concluido');
+
+    if (trocaOptions?.enabled) {
+      await loadRemessas(result?.parceiros || parceiros, result?.catalog || null);
+    }
 
     if (result?.whatsappReceipt?.mode === 'wa_link') {
       setWhatsappReceipt(result.whatsappReceipt);
     }
+  };
+
+  const handleConfirmRemessaItem = async (payload) => {
+    const res = await confirmRemessaItem(payload);
+    if (res?.whatsappReceipt?.mode === 'wa_link') {
+      setWhatsappReceipt(res.whatsappReceipt);
+    }
+    return res;
   };
 
   const handleReopenOs = async (os, options = {}) => {
@@ -141,7 +214,7 @@ function TechnicalApp() {
       estornarPecas: Boolean(options.estornarPecas)
     });
     if (ok) {
-      setCurrentTab(targetStatus);
+      handleChangeTab(targetStatus);
     }
     return ok;
   };
@@ -193,25 +266,26 @@ function TechnicalApp() {
     clearData();
     clearRemessas();
     setSelectedCity('');
+    setOsSearchTerm('');
     setActiveOsForSignature(null);
     setHistoryModalData(null);
     setWhatsappReceipt(null);
     setReturnModalState(null);
     setAssignPartnerTarget(null);
-    setCurrentTab('aberto');
+    handleChangeTab('aberto');
   };
 
   if (authLoading) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: '#94a3b8' }}>
-        <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: '#00a2e8' }}></i>
+      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', color: 'var(--text-secondary)' }}>
+        <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: 'var(--raupp-blue-primary)' }}></i>
         <p style={{ marginTop: '12px', fontWeight: 500 }}>Verificando sessão...</p>
       </div>
     );
   }
 
   if (!user) {
-    return <Login showToast={showToast} />;
+    return <Login showToast={showToast} theme={theme} onToggleTheme={toggleTheme} />;
   }
 
   const {
@@ -224,17 +298,26 @@ function TechnicalApp() {
     totalForCurrentTab
   } = filteredData;
 
+  const isActiveOsTab = currentTab === 'aberto' || currentTab === 'em_atendimento';
+
   return (
     <div className="app-container">
-      {/* Ambient Background */}
+      {/* Ambient Background (apenas modo escuro) */}
       <div className="bg-decor bg-decor-1"></div>
       <div className="bg-decor bg-decor-2"></div>
 
-      <Header user={user} onRefresh={refreshAll} onLogout={handleLogout} />
+      <Header
+        user={user}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onRefresh={refreshAll}
+        onLogout={handleLogout}
+      />
 
       <TabNav
         currentTab={currentTab}
-        onChangeTab={setCurrentTab}
+        lastChamadoTab={lastChamadoTab}
+        onChangeTab={handleChangeTab}
         counts={{
           abertos: abertos.length,
           emCurso: emCurso.length,
@@ -255,6 +338,32 @@ function TechnicalApp() {
         />
       )}
 
+      {/* Busca rápida para Abertos e Em Curso */}
+      {!dataLoading && isActiveOsTab && filteredList.length > 0 && (
+        <div className="os-search-bar-wrap">
+          <div className="search-input-box">
+            <i className="fa-solid fa-magnifying-glass search-input-icon" aria-hidden="true"></i>
+            <input
+              type="text"
+              className="input-styled search-input-field"
+              placeholder="Buscar chamado por nº OS, cliente, impressora, série ou problema..."
+              value={osSearchTerm}
+              onChange={(e) => setOsSearchTerm(e.target.value)}
+            />
+            {osSearchTerm && (
+              <button
+                type="button"
+                onClick={() => setOsSearchTerm('')}
+                className="search-clear-btn"
+                aria-label="Limpar busca de chamados"
+              >
+                &times;
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <main style={{ minHeight: '300px', position: 'relative', zIndex: 10 }}>
         {currentTab === 'maleta' ? (
           <TechMaleta showToast={showToast} onInventoryChange={updateMaletaMetrics} />
@@ -267,7 +376,7 @@ function TechnicalApp() {
             tecnicoNome={user?.nome || ''}
             usuarioId={user?.id || null}
             onCreateRemessa={createRemessa}
-            onConfirmRemessaItem={confirmRemessaItem}
+            onConfirmRemessaItem={handleConfirmRemessaItem}
             onCancelRemessa={cancelRemessa}
             showToast={showToast}
           />
@@ -281,8 +390,8 @@ function TechnicalApp() {
             onRequestAssignEquipment={setAssignPartnerTarget}
           />
         ) : dataLoading ? (
-          <div style={{ textAlign: 'center', padding: '50px 20px', color: '#94a3b8' }}>
-            <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: '#00a2e8' }}></i>
+          <div style={{ textAlign: 'center', padding: '50px 20px', color: 'var(--text-secondary)' }}>
+            <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: 'var(--raupp-blue-primary)' }}></i>
             <p style={{ marginTop: '12px', fontWeight: 500 }}>Carregando Ordens de Serviço...</p>
           </div>
         ) : currentTab === 'concluido' ? (
@@ -293,22 +402,25 @@ function TechnicalApp() {
             onReopenOs={handleReopenOs}
             onRequestReturnEquipment={handleOpenReturnModal}
           />
-        ) : filteredList.length === 0 ? (
-          <div style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8' }}>
-            <i className="fa-solid fa-folder-open fa-3x" style={{ opacity: 0.5 }}></i>
+        ) : visibleOsList.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '56px 20px', color: 'var(--text-secondary)' }}>
+            <i className="fa-solid fa-folder-open fa-3x" style={{ opacity: 0.45 }}></i>
             <p style={{ marginTop: '12px', fontWeight: 500 }}>
-              {selectedCity
+              {osSearchTerm
+                ? `Nenhuma Ordem de Serviço encontrada para "${osSearchTerm}".`
+                : selectedCity
                 ? `Nenhuma Ordem de Serviço na cidade de ${selectedCity} nesta aba.`
                 : 'Nenhuma Ordem de Serviço nesta aba.'}
             </p>
           </div>
         ) : (
           <div className="os-cards-container">
-            {filteredList.map(os => (
+            {visibleOsList.map(os => (
               <OsCard
                 key={`${currentTab}-${os.id_os_chamados}`}
                 os={os}
                 currentTab={currentTab}
+                clientRemessas={getClientActiveRemessas(os)}
                 onStartOs={handleStartOs}
                 onOpenSignatureModal={setActiveOsForSignature}
                 onOpenHistory={handleOpenHistory}
@@ -322,6 +434,7 @@ function TechnicalApp() {
         <SignatureModal
           os={activeOsForSignature}
           tecnicoNome={user?.nome || ''}
+          clientRemessas={getClientActiveRemessas(activeOsForSignature)}
           onClose={() => setActiveOsForSignature(null)}
           onSubmit={handleCompleteOsSubmit}
           showToast={showToast}
@@ -372,6 +485,7 @@ export function App() {
   return (
     <ToastProvider>
       <AuthProvider>
+        <OfflineIndicator />
         <TechnicalApp />
       </AuthProvider>
     </ToastProvider>

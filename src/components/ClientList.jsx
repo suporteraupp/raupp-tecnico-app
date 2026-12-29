@@ -54,79 +54,48 @@ export function ClientList({
   }, [parceiros, selectedCity, searchTerm]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-      {/* Barra de Pesquisa */}
-      <div className="os-card" style={{ padding: '14px 16px', margin: 0 }}>
-        <div className="form-group-field" style={{ margin: 0 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
-            <label className="form-label-styled" style={{ margin: 0 }}>
-              <i className="fa-solid fa-magnifying-glass" style={{ marginRight: '6px', color: '#60a5fa' }}></i>
-              Buscar Cliente / Parceiro
-            </label>
-            {onRequestReturnEquipment && (
-              <button
-                type="button"
-                onClick={() => onRequestReturnEquipment(null)}
-                style={{
-                  background: 'rgba(16, 185, 129, 0.15)',
-                  border: '1px solid rgba(16, 185, 129, 0.35)',
-                  color: '#34d399',
-                  padding: '5px 10px',
-                  borderRadius: '10px',
-                  fontSize: '0.74rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '5px'
-                }}
-              >
-                <i className="fa-solid fa-warehouse"></i>
-                Devolver Máquina p/ Estoque
-              </button>
-            )}
-          </div>
-          <div style={{ position: 'relative' }}>
-            <input
-              type="text"
-              className="input-styled"
-              style={{ paddingLeft: '40px' }}
-              placeholder="Digite o nome, CNPJ/CPF, cidade, impressora ou série..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
-            <i
-              className="fa-solid fa-search"
-              style={{
-                position: 'absolute',
-                left: '14px',
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: '#94a3b8'
-              }}
-            ></i>
-            {searchTerm && (
-              <button
-                type="button"
-                onClick={() => setSearchTerm('')}
-                style={{
-                  position: 'absolute',
-                  right: '14px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  background: 'none',
-                  border: 'none',
-                  color: '#94a3b8',
-                  cursor: 'pointer',
-                  fontSize: '1rem'
-                }}
-              >
-                &times;
-              </button>
-            )}
-          </div>
+    <div className="page-section-wrapper">
+      {/* Barra de Pesquisa alinhada aos cards */}
+      <div className="os-card" style={{ padding: '14px 16px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '10px' }}>
+          <span className="form-label-styled" style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <i className="fa-solid fa-building-user" style={{ color: 'var(--accent-text)' }}></i>
+            Cadastro de Clientes
+          </span>
+          {onRequestReturnEquipment && (
+            <button
+              type="button"
+              onClick={() => onRequestReturnEquipment(null)}
+              className="btn-mobile btn-wats btn-mobile--compact"
+            >
+              <i className="fa-solid fa-warehouse"></i>
+              Devolver Máquina p/ Estoque
+            </button>
+          )}
         </div>
-        <div style={{ marginTop: '8px', fontSize: '0.78rem', color: '#94a3b8', display: 'flex', justifyContent: 'space-between' }}>
+
+        <div className="search-input-box">
+          <i className="fa-solid fa-magnifying-glass search-input-icon" aria-hidden="true"></i>
+          <input
+            type="text"
+            className="input-styled search-input-field"
+            placeholder="Buscar cliente por nome, CNPJ/CPF, cidade, impressora ou série..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+          {searchTerm && (
+            <button
+              type="button"
+              onClick={() => setSearchTerm('')}
+              className="search-clear-btn"
+              aria-label="Limpar busca de clientes"
+            >
+              &times;
+            </button>
+          )}
+        </div>
+
+        <div className="tabular-nums" style={{ marginTop: '8px', fontSize: '0.78rem', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
           <span>Exibindo {filteredParceiros.length} de {parceiros.length} clientes</span>
           {searchTerm && <span>Filtro ativo: "{searchTerm}"</span>}
         </div>
@@ -134,14 +103,14 @@ export function ClientList({
 
       {/* Lista de Clientes */}
       {loading ? (
-        <div style={{ textAlign: 'center', padding: '50px 20px', color: '#94a3b8' }}>
-          <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: '#00a2e8' }}></i>
+        <div style={{ textAlign: 'center', padding: '50px 20px', color: 'var(--text-secondary)' }}>
+          <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: 'var(--raupp-blue-primary)' }}></i>
           <p style={{ marginTop: '12px', fontWeight: 500 }}>Carregando cadastro de clientes...</p>
         </div>
       ) : filteredParceiros.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '60px 20px', color: '#94a3b8' }}>
-          <i className="fa-solid fa-building-user fa-3x" style={{ opacity: 0.5 }}></i>
-          <p style={{ marginTop: '12px', fontWeight: 500 }}>Nenhum cliente encontrado.</p>
+        <div className="closed-os-empty">
+          <i className="fa-solid fa-building-user" style={{ color: 'var(--accent-text)' }}></i>
+          <p>Nenhum cliente encontrado.</p>
         </div>
       ) : (
         <div className="client-cards-container">
@@ -152,7 +121,6 @@ export function ClientList({
             const hasPhone = foneClean.length >= 8;
             const waNumber = foneClean.startsWith('55') && foneClean.length >= 12 ? foneClean : `55${foneClean}`;
 
-            // Endereço principal
             const endLog = p.end_logradouro || '';
             const endNum = p.end_numero || '';
             const endComp = p.end_complemento || '';
@@ -173,117 +141,100 @@ export function ClientList({
             const equipamentos = p.equipamentos || [];
 
             return (
-              <div className="os-card" key={pKey} style={{ padding: '14px 16px', margin: 0 }}>
-                {/* Visão Compacta */}
-                <div className="os-card-top" style={{ marginBottom: '6px' }}>
-                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                    <span className="os-tag" style={{ background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8' }}>
-                      <i className="fa-solid fa-building" style={{ marginRight: '4px' }}></i>
+              <article className="os-card" key={pKey}>
+                <div className="os-card-top">
+                  <div className="meta-inline-row">
+                    <span style={{ fontWeight: 800, color: 'var(--accent-text)' }}>
                       {p.tipo_pessoa || 'PJ'}
                     </span>
                     {equipamentos.length > 0 && (
-                      <span className="os-tag" style={{ background: 'rgba(16, 185, 129, 0.14)', color: '#34d399' }}>
-                        <i className="fa-solid fa-print" style={{ marginRight: '4px' }}></i>
-                        {equipamentos.length} {equipamentos.length === 1 ? 'impressora' : 'impressoras'}
-                      </span>
+                      <>
+                        <span className="meta-sep" aria-hidden="true">·</span>
+                        <span style={{ fontWeight: 700, color: 'var(--ok-text)' }}>
+                          {equipamentos.length} {equipamentos.length === 1 ? 'impressora' : 'impressoras'}
+                        </span>
+                      </>
                     )}
                     {p.doc_principal && (
-                      <span style={{ fontSize: '0.78rem', color: '#94a3b8', fontWeight: 500 }}>
-                        Doc: <strong style={{ color: '#f1f5f9' }}>{p.doc_principal}</strong>
-                      </span>
+                      <>
+                        <span className="meta-sep" aria-hidden="true">·</span>
+                        <span>{p.doc_principal}</span>
+                      </>
                     )}
                   </div>
 
                   <button
                     type="button"
                     className="btn-expand-toggle"
+                    aria-expanded={isExpanded}
                     onClick={() => toggleExpand(pKey)}
-                    style={{
-                      background: 'rgba(255, 255, 255, 0.06)',
-                      border: '1px solid rgba(255, 255, 255, 0.12)',
-                      color: '#38bdf8',
-                      padding: '4px 10px',
-                      borderRadius: '16px',
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '5px'
-                    }}
                   >
-                    {isExpanded ? (
-                      <>
-                        <i className="fa-solid fa-chevron-up"></i> Recolher
-                      </>
-                    ) : (
-                      <>
-                        <i className="fa-solid fa-chevron-down"></i> Detalhes
-                      </>
-                    )}
+                    <i className={`fa-solid ${isExpanded ? 'fa-chevron-up' : 'fa-chevron-down'}`}></i>
+                    <span>{isExpanded ? 'Recolher' : 'Detalhes'}</span>
                   </button>
                 </div>
 
-                <div className="client-title" style={{ fontSize: '1.05rem', marginBottom: '4px' }}>
+                <h3 className="client-title" style={{ marginBottom: isExpanded ? '6px' : '4px' }}>
                   {p.nome_principal}
-                </div>
+                </h3>
 
                 {!isExpanded && endCid && (
-                  <div style={{ fontSize: '0.82rem', color: '#94a3b8' }}>
-                    <i className="fa-solid fa-location-dot" style={{ marginRight: '4px', color: '#38bdf8' }}></i>
+                  <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                    <i className="fa-solid fa-location-dot" style={{ marginRight: '5px', color: 'var(--accent-text)' }}></i>
                     {[endBairro, endCid ? `${endCid}${endUf ? ` - ${endUf}` : ''}` : ''].filter(Boolean).join(', ')}
                   </div>
                 )}
 
-                {/* Visão Expandida */}
                 {isExpanded && (
-                  <div style={{ animation: 'fadeIn 0.2s ease-out', marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed rgba(255,255,255,0.1)' }}>
+                  <div className="card-divider" style={{ animation: 'fadeIn 0.18s ease-out' }}>
                     {p.nome_secundario && p.nome_secundario !== p.nome_principal && (
-                      <div style={{ fontSize: '0.85rem', color: '#94a3b8', marginBottom: '8px' }}>
-                        Fantasia: <strong style={{ color: '#cbd5e1' }}>{p.nome_secundario}</strong>
+                      <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginBottom: '8px' }}>
+                        Fantasia: <strong style={{ color: 'var(--text-primary)' }}>{p.nome_secundario}</strong>
                       </div>
                     )}
 
                     {enderecoCompleto && (
                       <div className="card-detail-row">
-                        <i className="fa-solid fa-location-dot" style={{ color: '#f43f5e' }}></i>
+                        <i className="fa-solid fa-location-dot"></i>
                         <span>{enderecoCompleto}</span>
                       </div>
                     )}
 
                     {(p.contato1_nome || p.contato1_fone) && (
                       <div className="card-detail-row">
-                        <i className="fa-solid fa-user-gear" style={{ color: '#34d399' }}></i>
+                        <i className="fa-solid fa-user-gear" style={{ color: 'var(--ok-text)' }}></i>
                         <span>
-                          Contato: <strong style={{ color: '#fff' }}>{p.contato1_nome || 'Responsável'}</strong>{' '}
+                          Contato: <strong style={{ color: 'var(--text-primary)' }}>{p.contato1_nome || 'Responsável'}</strong>{' '}
                           {p.contato1_fone ? `(${p.contato1_fone})` : ''}
                         </span>
                       </div>
                     )}
 
-                    {/* Locais / Filiais cadastradas */}
+                    {/* Locais / Unidades */}
                     {localizacoes.length > 0 && (
-                      <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed rgba(255,255,255,0.1)' }}>
-                        <strong style={{ fontSize: '0.72rem', color: '#60a5fa', display: 'block', textTransform: 'uppercase', marginBottom: '4px' }}>
-                          <i className="fa-solid fa-sitemap" style={{ marginRight: '4px' }}></i> Locais / Unidades ({localizacoes.length}):
-                        </strong>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                      <div className="card-divider">
+                        <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--accent-text)', marginBottom: '6px' }}>
+                          <i className="fa-solid fa-sitemap" style={{ marginRight: '5px' }}></i>
+                          Locais / Unidades ({localizacoes.length})
+                        </div>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                           {localizacoes.map((loc, locIdx) => {
                             const locAddr = [loc.end_logradouro, loc.end_numero, loc.end_bairro, loc.end_cidade].filter(Boolean).join(', ');
                             return (
                               <div
                                 key={loc.id_parceiros_localizacao ?? loc.id ?? locIdx}
                                 style={{
-                                  fontSize: '0.78rem',
-                                  color: '#cbd5e1',
-                                  background: 'rgba(15, 23, 42, 0.6)',
-                                  padding: '6px 10px',
-                                  borderRadius: '6px',
-                                  border: '1px solid rgba(255,255,255,0.05)'
+                                  fontSize: '0.8rem',
+                                  color: 'var(--text-body)',
+                                  padding: '6px 0',
+                                  borderBottom: locIdx < localizacoes.length - 1 ? '1px solid var(--border-subtle)' : 'none'
                                 }}
                               >
-                                <strong style={{ color: '#38bdf8' }}>{loc.nome_site || 'Unidade'}:</strong> {locAddr || 'Endereço não informado'}
-                                {loc.contato1_fone && <span style={{ color: '#94a3b8', marginLeft: '6px' }}>({loc.contato1_fone})</span>}
+                                <strong style={{ color: 'var(--text-primary)' }}>{loc.nome_site || 'Unidade'}:</strong>{' '}
+                                {locAddr || 'Endereço não informado'}
+                                {loc.contato1_fone && (
+                                  <span style={{ color: 'var(--text-secondary)', marginLeft: '6px' }}>({loc.contato1_fone})</span>
+                                )}
                               </div>
                             );
                           })}
@@ -291,62 +242,50 @@ export function ClientList({
                       </div>
                     )}
 
-                    {/* Impressoras Instaladas no Cliente */}
-                    <div style={{ marginTop: '10px', paddingTop: '8px', borderTop: '1px dashed rgba(255,255,255,0.1)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '6px' }}>
-                        <strong style={{ fontSize: '0.72rem', color: '#34d399', textTransform: 'uppercase' }}>
+                    {/* Impressoras Instaladas */}
+                    <div className="card-divider">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+                        <strong style={{ fontSize: '0.78rem', color: 'var(--ok-text)' }}>
                           <i className="fa-solid fa-print" style={{ marginRight: '5px' }}></i>
-                          Impressoras Instaladas ({equipamentos.length}):
+                          Impressoras Instaladas ({equipamentos.length})
                         </strong>
                         {onRequestAssignEquipment && (
                           <button
                             type="button"
                             onClick={() => onRequestAssignEquipment(p)}
-                            style={{
-                              background: 'rgba(56, 189, 248, 0.15)',
-                              border: '1px solid rgba(56, 189, 248, 0.35)',
-                              color: '#38bdf8',
-                              padding: '4px 9px',
-                              borderRadius: '8px',
-                              fontSize: '0.71rem',
-                              fontWeight: 700,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '4px'
-                            }}
+                            className="btn-mobile btn-call btn-mobile--compact"
                           >
-                            <i className="fa-solid fa-plus"></i> Instalar / Retornar Máquina
+                            <i className="fa-solid fa-plus"></i> Instalar / Retornar
                           </button>
                         )}
                       </div>
 
                       {equipamentos.length === 0 ? (
-                        <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                           Nenhuma impressora instalada vinculada a este cliente.
                         </div>
                       ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                           {equipamentos.map((eq) => (
                             <div
                               key={eq.id_equipamentos}
                               style={{
-                                fontSize: '0.78rem',
-                                color: '#e2e8f0',
-                                background: 'rgba(16, 185, 129, 0.08)',
-                                padding: '8px 10px',
-                                borderRadius: '8px',
-                                border: '1px solid rgba(16, 185, 129, 0.2)',
+                                fontSize: '0.8rem',
+                                color: 'var(--text-body)',
+                                background: 'var(--bg-surface-sub)',
+                                padding: '10px 12px',
+                                borderRadius: '10px',
+                                border: '1px solid var(--border-subtle)',
                                 display: 'flex',
                                 justifyContent: 'space-between',
                                 alignItems: 'center',
-                                gap: '8px',
+                                gap: '10px',
                                 flexWrap: 'wrap'
                               }}
                             >
-                              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                                <strong style={{ color: '#f8fafc' }}>{eq.nome}</strong>
-                                <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0, flex: '1 1 170px' }}>
+                                <strong style={{ color: 'var(--text-primary)' }}>{eq.nome}</strong>
+                                <span className="tabular-nums" style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
                                   {[
                                     eq.patrimonio ? `Pat. ${eq.patrimonio}` : '',
                                     eq.numero_serie ? `Série: ${eq.numero_serie}` : '',
@@ -361,8 +300,7 @@ export function ClientList({
                                 {onOpenHistory && (
                                   <button
                                     type="button"
-                                    className="btn-mobile btn-call"
-                                    style={{ padding: '4px 10px', fontSize: '0.72rem' }}
+                                    className="btn-mobile btn-call btn-mobile--compact"
                                     onClick={() => onOpenHistory(eq.id_equipamentos, eq.nome, eq.numero_serie)}
                                   >
                                     <i className="fa-solid fa-clock-rotate-left"></i> Histórico
@@ -371,14 +309,7 @@ export function ClientList({
                                 {onRequestReturnEquipment && (
                                   <button
                                     type="button"
-                                    className="btn-mobile"
-                                    style={{
-                                      padding: '4px 10px',
-                                      fontSize: '0.72rem',
-                                      background: 'rgba(16, 185, 129, 0.16)',
-                                      border: '1px solid rgba(16, 185, 129, 0.35)',
-                                      color: '#34d399'
-                                    }}
+                                    className="btn-mobile btn-wats btn-mobile--compact"
                                     onClick={() =>
                                       onRequestReturnEquipment({
                                         id: eq.id_equipamentos,
@@ -397,7 +328,6 @@ export function ClientList({
                       )}
                     </div>
 
-                    {/* Botões de Ação Rápida */}
                     <div className="actions-grid" style={{ marginTop: '14px' }}>
                       {enderecoCompleto && (
                         <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="btn-mobile btn-maps">
@@ -413,7 +343,7 @@ export function ClientList({
                     </div>
                   </div>
                 )}
-              </div>
+              </article>
             );
           })}
         </div>

@@ -71,9 +71,10 @@ export function ReturnEquipmentModal({
   return (
     <div className="modal-backdrop" onClick={() => !submitting && onClose()}>
       <div className="modal-card" style={{ maxWidth: '470px' }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-sheet-handle" aria-hidden="true"></div>
         <div className="modal-title-row">
           <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i className="fa-solid fa-warehouse" style={{ color: '#34d399' }}></i>
+            <i className="fa-solid fa-warehouse" style={{ color: 'var(--ok-text)' }}></i>
             Devolver Equipamento ao Estoque
           </h3>
           <button
@@ -81,29 +82,30 @@ export function ReturnEquipmentModal({
             className="modal-close-icon"
             onClick={onClose}
             disabled={submitting}
+            aria-label="Fechar"
           >
             &times;
           </button>
         </div>
 
-        <p style={{ fontSize: '0.82rem', color: '#cbd5e1', marginBottom: '14px', lineHeight: 1.45 }}>
-          A máquina voltará para o status <strong style={{ color: '#34d399' }}>Disponível</strong> no estoque, será desvinculada do local/contrato ativo e terá a retirada registrada no histórico.
+        <p style={{ fontSize: '0.84rem', color: 'var(--text-body)', marginBottom: '14px', lineHeight: 1.48 }}>
+          A máquina voltará para o status <strong style={{ color: 'var(--ok-text)' }}>Disponível</strong> no estoque, será desvinculada do local/contrato ativo e terá a retirada registrada no histórico.
         </p>
 
         <form onSubmit={handleSubmit}>
           {initialEquipment ? (
             <div
               style={{
-                background: 'rgba(16, 185, 129, 0.1)',
-                border: '1px solid rgba(16, 185, 129, 0.3)',
+                background: 'var(--ok-bg)',
+                border: '1px solid var(--ok-border)',
                 borderRadius: '10px',
                 padding: '10px 12px',
                 marginBottom: '14px',
                 fontSize: '0.84rem',
-                color: '#f8fafc'
+                color: 'var(--text-primary)'
               }}
             >
-              <div style={{ fontSize: '0.7rem', color: '#34d399', fontWeight: 700, textTransform: 'uppercase', marginBottom: '3px' }}>
+              <div style={{ fontSize: '0.72rem', color: 'var(--ok-text)', fontWeight: 700, textTransform: 'uppercase', marginBottom: '3px' }}>
                 Equipamento selecionado
               </div>
               <strong>{initialEquipment.fullLabel || initialEquipment.nome}</strong>
@@ -124,8 +126,8 @@ export function ReturnEquipmentModal({
               />
 
               {loadingList ? (
-                <div style={{ fontSize: '0.8rem', color: '#94a3b8', padding: '12px 0', textAlign: 'center' }}>
-                  <i className="fa-solid fa-spinner fa-spin" style={{ marginRight: '6px', color: '#38bdf8' }}></i>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', padding: '12px 0', textAlign: 'center' }}>
+                  <i className="fa-solid fa-spinner fa-spin" style={{ marginRight: '6px', color: 'var(--accent-text)' }}></i>
                   Carregando equipamentos...
                 </div>
               ) : (
@@ -164,22 +166,19 @@ export function ReturnEquipmentModal({
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
               type="button"
-              className="btn-mobile"
+              className="btn-mobile btn-neutral"
               onClick={onClose}
               disabled={submitting}
-              style={{ flex: 1, background: 'rgba(148, 163, 184, 0.2)', color: '#cbd5e1' }}
+              style={{ flex: 1 }}
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="btn-mobile"
+              className="btn-mobile btn-complete"
               disabled={submitting || !activeEquip?.id}
               style={{
                 flex: 2,
-                background: 'linear-gradient(135deg, #10b981, #059669)',
-                color: '#ffffff',
-                fontWeight: 700,
                 opacity: !activeEquip?.id ? 0.55 : 1
               }}
             >

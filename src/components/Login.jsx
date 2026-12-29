@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
+import { PWAInstallButton } from './PWAInstallButton';
 
-export function Login({ showToast }) {
+export function Login({ showToast, theme = 'dark', onToggleTheme }) {
   const { login, signUp } = useAuth();
   const [isRegistering, setIsRegistering] = useState(false);
   const [usuario, setUsuario] = useState('');
@@ -9,6 +10,8 @@ export function Login({ showToast }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [authError, setAuthError] = useState('');
+
+  const isLight = theme === 'light';
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -45,88 +48,90 @@ export function Login({ showToast }) {
   };
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '20px',
-      position: 'relative',
-      zIndex: 10
-    }}>
+    <div
+      style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        padding: '20px',
+        position: 'relative',
+        zIndex: 10
+      }}
+    >
+      {onToggleTheme && (
+        <button
+          type="button"
+          onClick={onToggleTheme}
+          className="header-icon-btn"
+          style={{ position: 'fixed', top: '16px', right: '16px', zIndex: 20 }}
+          title={isLight ? 'Mudar para tema escuro' : 'Mudar para tema claro (modo sol)'}
+          aria-label={isLight ? 'Mudar para tema escuro' : 'Mudar para tema claro'}
+        >
+          <i className={`fa-solid ${isLight ? 'fa-moon' : 'fa-sun'}`}></i>
+        </button>
+      )}
+
       <div style={{ width: '100%', maxWidth: '420px' }}>
-        <div className="os-card" style={{ padding: '36px 28px', margin: 0 }}>
+        <div className="os-card" style={{ padding: '32px 24px', margin: 0 }}>
           <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <img
-              src="/assets/logo.png"
-              alt="Raupp Soluções em Impressão"
+            <div
               style={{
-                maxWidth: '220px',
-                height: 'auto',
-                margin: '0 auto 16px',
-                display: 'block',
-                filter: 'drop-shadow(0 2px 8px rgba(0,0,0,0.3))'
-              }}
-            />
-            <h2 style={{ fontSize: '1.4rem', fontWeight: 700, color: '#fff', letterSpacing: '-0.01em' }}>App do Técnico</h2>
-            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '4px' }}>Raupp Soluções em Impressão</p>
-          </div>
-
-          {/* Abas Alternar Login / Cadastro */}
-          <div style={{
-            display: 'flex',
-            background: 'rgba(255, 255, 255, 0.05)',
-            padding: '4px',
-            borderRadius: '10px',
-            marginBottom: '20px'
-          }}>
-            {/* Botão Entrar */}
-            <button
-              type="button"
-              onClick={() => { setIsRegistering(false); setAuthError(''); }}
-              style={{
-                flex: 1,
-                padding: '8px 12px',
-                fontSize: '0.86rem',
-                fontWeight: 600,
-                border: 'none',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                background: !isRegistering ? 'var(--raupp-blue-primary)' : 'transparent',
-                color: !isRegistering ? '#fff' : 'var(--text-secondary)',
-                transition: 'all 0.2s'
+                display: 'inline-flex',
+                padding: '10px 18px',
+                borderRadius: '14px',
+                background: 'var(--logo-bg)',
+                marginBottom: '14px'
               }}
             >
-              <i className="fa-solid fa-right-to-bracket" style={{ marginRight: '6px' }}></i> Entrar
+              <img
+                src="/assets/logo.png"
+                alt="Raupp Soluções em Impressão"
+                style={{ maxWidth: '185px', height: 'auto', display: 'block' }}
+              />
+            </div>
+            <h2 style={{ fontSize: '1.35rem', fontWeight: 800, color: 'var(--text-primary)', letterSpacing: '-0.01em' }}>
+              App do Técnico
+            </h2>
+            <p style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              Raupp Soluções em Impressão
+            </p>
+          </div>
+
+          <div
+            className="segmented-control"
+            style={{ gridTemplateColumns: '1fr 1fr', marginBottom: '20px' }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setIsRegistering(false);
+                setAuthError('');
+              }}
+              className={`segmented-btn ${!isRegistering ? 'active' : ''}`}
+            >
+              <i className="fa-solid fa-right-to-bracket"></i> Entrar
             </button>
             <button
               type="button"
-              onClick={() => { setIsRegistering(true); setAuthError(''); }}
-              style={{
-                flex: 1,
-                padding: '8px 12px',
-                fontSize: '0.86rem',
-                fontWeight: 600,
-                border: 'none',
-                borderRadius: '8px',
-                cursor: 'pointer',
-                background: isRegistering ? 'var(--raupp-blue-primary)' : 'transparent',
-                color: isRegistering ? '#fff' : 'var(--text-secondary)',
-                transition: 'all 0.2s'
+              onClick={() => {
+                setIsRegistering(true);
+                setAuthError('');
               }}
+              className={`segmented-btn ${isRegistering ? 'active' : ''}`}
             >
-              <i className="fa-solid fa-user-plus" style={{ marginRight: '6px' }}></i> Criar Conta
+              <i className="fa-solid fa-user-plus"></i> Criar Conta
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
             {authError && (
               <div
                 role="alert"
                 style={{
-                  background: 'rgba(239, 68, 68, 0.14)',
-                  border: '1px solid rgba(239, 68, 68, 0.35)',
-                  color: '#fca5a5',
+                  background: 'var(--danger-bg)',
+                  border: '1px solid var(--danger-border)',
+                  color: 'var(--danger-text)',
                   padding: '10px 12px',
                   borderRadius: '10px',
                   fontSize: '0.82rem',
@@ -136,28 +141,20 @@ export function Login({ showToast }) {
                   gap: '8px'
                 }}
               >
-                <i className="fa-solid fa-circle-exclamation" style={{ color: '#f87171', flexShrink: 0 }}></i>
+                <i className="fa-solid fa-circle-exclamation" style={{ flexShrink: 0 }}></i>
                 <span>{authError}</span>
               </div>
             )}
 
-            <div className="form-group-field">
+            <div className="form-group-field" style={{ marginBottom: 0 }}>
               <label className="form-label-styled">
-                USUÁRIO OU E-MAIL <span style={{ color: 'var(--prio-urgente)' }}>*</span>
+                Usuário ou e-mail <span style={{ color: 'var(--prio-urgente)' }}>*</span>
               </label>
-              <div style={{ position: 'relative' }}>
-                <i className="fa-solid fa-user" style={{
-                  position: 'absolute',
-                  left: '16px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: 'var(--text-secondary)',
-                  fontSize: '1rem'
-                }}></i>
+              <div className="search-input-box">
+                <i className="fa-solid fa-user search-input-icon"></i>
                 <input
                   type="text"
-                  className="input-styled"
-                  style={{ paddingLeft: '44px' }}
+                  className="input-styled search-input-field"
                   placeholder="Seu usuário ou e-mail"
                   autoComplete="username"
                   value={usuario}
@@ -169,23 +166,15 @@ export function Login({ showToast }) {
               </div>
             </div>
 
-            <div className="form-group-field">
+            <div className="form-group-field" style={{ marginBottom: 0 }}>
               <label className="form-label-styled">
-                SENHA <span style={{ color: 'var(--prio-urgente)' }}>*</span>
+                Senha <span style={{ color: 'var(--prio-urgente)' }}>*</span>
               </label>
-              <div style={{ position: 'relative' }}>
-                <i className="fa-solid fa-lock" style={{
-                  position: 'absolute',
-                  left: '16px',
-                  top: '50%',
-                  transform: 'translateY(-50%)',
-                  color: 'var(--text-secondary)',
-                  fontSize: '1rem'
-                }}></i>
+              <div className="search-input-box">
+                <i className="fa-solid fa-lock search-input-icon"></i>
                 <input
                   type={showPassword ? 'text' : 'password'}
-                  className="input-styled"
-                  style={{ paddingLeft: '44px', paddingRight: '44px' }}
+                  className="input-styled search-input-field"
                   placeholder={isRegistering ? 'Mínimo 6 caracteres' : '••••••••'}
                   autoComplete={isRegistering ? 'new-password' : 'current-password'}
                   value={password}
@@ -197,19 +186,10 @@ export function Login({ showToast }) {
                 <button
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
-                  style={{
-                    position: 'absolute',
-                    right: '14px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-secondary)',
-                    cursor: 'pointer',
-                    padding: '4px',
-                    fontSize: '0.95rem'
-                  }}
+                  className="search-clear-btn"
                   title={showPassword ? 'Ocultar senha' : 'Exibir senha'}
+                  aria-label={showPassword ? 'Ocultar senha' : 'Exibir senha'}
+                  style={{ fontSize: '0.92rem' }}
                 >
                   <i className={`fa-solid ${showPassword ? 'fa-eye-slash' : 'fa-eye'}`}></i>
                 </button>
@@ -220,7 +200,7 @@ export function Login({ showToast }) {
               type="submit"
               className="btn-mobile btn-complete"
               disabled={loading}
-              style={{ width: '100%', marginTop: '10px', padding: '14px', fontSize: '1rem' }}
+              style={{ width: '100%', marginTop: '6px', minHeight: '48px', fontSize: '0.95rem' }}
             >
               {loading ? (
                 <>
@@ -238,9 +218,16 @@ export function Login({ showToast }) {
             </button>
           </form>
 
-          <div style={{ textAlign: 'center', marginTop: '24px', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-            <i className="fa-solid fa-shield-halved" style={{ marginRight: '6px', color: 'var(--raupp-blue-light)' }}></i>
-            Conectado ao Raupp ERP Supabase
+          <PWAInstallButton
+            variant="login"
+            onInstalled={() => {
+              if (showToast) showToast('Aplicativo instalado na tela inicial!', 'success');
+            }}
+          />
+
+          <div style={{ textAlign: 'center', marginTop: '20px', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+            <i className="fa-solid fa-shield-halved" style={{ marginRight: '6px', color: 'var(--accent-text)' }}></i>
+            Conectado ao Raupp ERP
           </div>
         </div>
       </div>

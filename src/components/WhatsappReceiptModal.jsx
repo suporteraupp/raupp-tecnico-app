@@ -5,6 +5,17 @@ export function WhatsappReceiptModal({ receipt, onClose, showToast }) {
 
   if (!receipt) return null;
 
+  const isRemessa = receipt.tipo === 'remessa';
+  const modalTitleText = isRemessa
+    ? `Comprovante da Remessa ${receipt.numeroOs || ''}`
+    : `Comprovante da OS ${receipt.numeroOs ? `#${receipt.numeroOs}` : ''}`;
+  const successHeadline = isRemessa
+    ? 'Entrega / troca efetivada com sucesso!'
+    : 'Ordem de Serviço concluída com sucesso!';
+  const previewLabel = isRemessa
+    ? 'Comprovante de entrega pronto'
+    : 'Resumo pronto (Template os_status)';
+
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(receipt.mensagem || '');
@@ -17,20 +28,21 @@ export function WhatsappReceiptModal({ receipt, onClose, showToast }) {
   };
 
   return (
-    <div className="modal-backdrop">
-      <div className="modal-card" style={{ maxWidth: '500px' }}>
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-card" style={{ maxWidth: '500px' }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-sheet-handle" aria-hidden="true"></div>
         <div className="modal-title-row">
           <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i className="fa-brands fa-whatsapp" style={{ color: '#25d366', fontSize: '1.25rem' }}></i>
-            Comprovante da OS {receipt.numeroOs ? `#${receipt.numeroOs}` : ''}
+            <i className="fa-brands fa-whatsapp" style={{ color: '#22c55e', fontSize: '1.25rem' }}></i>
+            {modalTitleText}
           </h3>
-          <button type="button" className="modal-close-icon" onClick={onClose}>&times;</button>
+          <button type="button" className="modal-close-icon" onClick={onClose} aria-label="Fechar">&times;</button>
         </div>
 
         <div
           style={{
-            background: 'rgba(16, 185, 129, 0.12)',
-            border: '1px solid rgba(16, 185, 129, 0.3)',
+            background: 'var(--ok-bg)',
+            border: '1px solid var(--ok-border)',
             borderRadius: '12px',
             padding: '12px 14px',
             marginBottom: '14px',
@@ -39,24 +51,24 @@ export function WhatsappReceiptModal({ receipt, onClose, showToast }) {
             gap: '10px'
           }}
         >
-          <i className="fa-solid fa-circle-check" style={{ color: '#34d399', fontSize: '1.1rem', marginTop: '2px' }}></i>
-          <div style={{ fontSize: '0.84rem', color: '#e2e8f0', lineHeight: 1.45 }}>
-            <strong style={{ color: '#34d399', display: 'block', marginBottom: '2px' }}>
-              Ordem de Serviço concluída com sucesso!
+          <i className="fa-solid fa-circle-check" style={{ color: 'var(--ok-text)', fontSize: '1.1rem', marginTop: '2px' }}></i>
+          <div style={{ fontSize: '0.84rem', color: 'var(--text-body)', lineHeight: 1.45 }}>
+            <strong style={{ color: 'var(--ok-text)', display: 'block', marginBottom: '2px' }}>
+              {successHeadline}
             </strong>
             Destinatário:{' '}
-            <strong>{receipt.contatoNome || receipt.clienteNome || 'Cliente'}</strong>{' '}
-            <span style={{ color: '#94a3b8' }}>({receipt.telefone})</span>
+            <strong style={{ color: 'var(--text-primary)' }}>{receipt.contatoNome || receipt.clienteNome || 'Cliente'}</strong>{' '}
+            <span style={{ color: 'var(--text-secondary)' }}>({receipt.telefone})</span>
             {receipt.logSaved && (
               <span
                 style={{
                   display: 'inline-block',
                   marginLeft: '6px',
-                  fontSize: '0.7rem',
+                  fontSize: '0.72rem',
                   fontWeight: 700,
-                  color: '#34d399',
-                  background: 'rgba(16, 185, 129, 0.16)',
-                  border: '1px solid rgba(16, 185, 129, 0.35)',
+                  color: 'var(--ok-text)',
+                  background: 'var(--ok-bg)',
+                  border: '1px solid var(--ok-border)',
                   borderRadius: '6px',
                   padding: '1px 6px'
                 }}
@@ -69,17 +81,17 @@ export function WhatsappReceiptModal({ receipt, onClose, showToast }) {
 
         <div className="form-group-field" style={{ marginBottom: '16px' }}>
           <label className="form-label-styled" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span>Resumo pronto (Template os_status)</span>
+            <span>{previewLabel}</span>
             <button
               type="button"
               onClick={handleCopy}
               style={{
-                background: 'rgba(56, 189, 248, 0.12)',
-                border: '1px solid rgba(56, 189, 248, 0.3)',
-                color: '#38bdf8',
+                background: 'var(--accent-soft)',
+                border: '1px solid var(--accent-border)',
+                color: 'var(--accent-text)',
                 borderRadius: '8px',
-                padding: '3px 9px',
-                fontSize: '0.72rem',
+                padding: '4px 10px',
+                fontSize: '0.74rem',
                 fontWeight: 700,
                 cursor: 'pointer'
               }}
@@ -90,14 +102,14 @@ export function WhatsappReceiptModal({ receipt, onClose, showToast }) {
           </label>
           <div
             style={{
-              background: 'rgba(7, 11, 18, 0.72)',
-              border: '1px solid rgba(255, 255, 255, 0.08)',
+              background: 'var(--bg-surface-sub)',
+              border: '1px solid var(--border-subtle)',
               borderRadius: '10px',
               padding: '12px',
-              fontSize: '0.8rem',
-              color: '#e2e8f0',
+              fontSize: '0.82rem',
+              color: 'var(--text-body)',
               whiteSpace: 'pre-wrap',
-              lineHeight: 1.48,
+              lineHeight: 1.5,
               maxHeight: '240px',
               overflowY: 'auto'
             }}
@@ -109,9 +121,9 @@ export function WhatsappReceiptModal({ receipt, onClose, showToast }) {
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
           <button
             type="button"
-            className="btn-mobile"
+            className="btn-mobile btn-neutral"
             onClick={onClose}
-            style={{ flex: '1 1 110px', background: 'rgba(148, 163, 184, 0.2)', color: '#cbd5e1' }}
+            style={{ flex: '1 1 110px' }}
           >
             Fechar
           </button>
@@ -120,7 +132,7 @@ export function WhatsappReceiptModal({ receipt, onClose, showToast }) {
             target="_blank"
             rel="noopener noreferrer"
             onClick={onClose}
-            className="btn-mobile btn-wats"
+            className="btn-mobile"
             style={{
               flex: '2 1 200px',
               textDecoration: 'none',

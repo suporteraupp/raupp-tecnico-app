@@ -5,15 +5,16 @@ import {
   apiEfetivarRemessaItem,
   apiCancelarRemessa
 } from '../services/supabase/remessasService';
+import { apiDispararComprovanteRemessaWhatsapp } from '../services/supabase/whatsappService';
 
 export function useRemessas({ showToast, onAfterMutation }) {
   const [remessas, setRemessas] = useState([]);
   const [loadingRemessas, setLoadingRemessas] = useState(false);
 
-  const loadRemessas = useCallback(async (existingParceiros = null) => {
+  const loadRemessas = useCallback(async (existingParceiros = null, sharedCatalog = null) => {
     try {
       setLoadingRemessas(true);
-      const data = await apiFetchRemessas(existingParceiros);
+      const data = await apiFetchRemessas(existingParceiros, sharedCatalog);
       setRemessas(data);
     } catch (err) {
       console.warn('Erro ao carregar remessas/reservas:', err);
@@ -46,16 +47,61 @@ export function useRemessas({ showToast, onAfterMutation }) {
 
   const confirmRemessaItem = useCallback(async (payload) => {
     try {
-      await apiEfetivarRemessaItem(payload);
+      const { recebedorNome = '', whatsappOptions = null, ...restPayload } = payload || {};
+      const cleanRecebedor = String(recebedorNome || '').trim();
+      const baseObs = String(restPayload.observacoes || '').trim();
+      const obsComRecebedor = cleanRecebedor
+        ? baseObs
+          ? `${baseObs} | Recebido por: ${cleanRecebedor}`
+          : `Recebido por: ${cleanRecebedor}`
+        : baseObs;
+
+      await apiEfetivarRemessaItem({
+        ...restPayload,
+        observacoes: obsComRecebedor
+      });
+
+      let whatsappReceipt = null;
+      let whatsappWarning = '';
+      if (whatsappOptions?.enabled) {
+        try {
+          const waRes = await apiDispararComprovanteRemessaWhatsapp({
+            remessa: restPayload.remessa,
+            item: restPayload.item,
+            contadorFinalAntigo: restPayload.contadorFinalAntigo,
+            contadorInicialNovo: restPayload.contadorInicialNovo,
+            destinoAntigo: restPayload.destinoAntigo,
+            enderecoIp: restPayload.enderecoIp,
+            setor: restPayload.setor,
+            recebedorNome: cleanRecebedor,
+            observacoes: baseObs,
+            tecnicoNome: restPayload.tecnicoNome || '',
+            usuarioId: restPayload.usuarioId || null,
+            telefoneOverride: whatsappOptions.telefone || ''
+          });
+          if (waRes.ok) {
+            whatsappReceipt = waRes;
+          } else if (waRes.error) {
+            whatsappWarning = waRes.error;
+          }
+        } catch (waErr) {
+          whatsappWarning = waErr.message || 'Falha ao gerar comprovante de WhatsApp.';
+        }
+      }
+
       if (showToast) {
-        showToast('Entrega efetivada! Impressora atualizada no cliente e no contrato.', 'success');
+        if (whatsappWarning) {
+          showToast(`Entrega efetivada! Aviso WhatsApp: ${whatsappWarning}`, 'warning');
+        } else {
+          showToast('Entrega efetivada! Impressora atualizada no cliente e no contrato.', 'success');
+        }
       }
       if (onAfterMutation) await onAfterMutation();
-      return true;
+      return { success: true, whatsappReceipt };
     } catch (err) {
       if (showToast) showToast(err.message || 'Erro ao efetivar remessa.', 'warning');
       if (onAfterMutation) await onAfterMutation();
-      return false;
+      return { success: false, whatsappReceipt: null };
     }
   }, [showToast, onAfterMutation]);
 

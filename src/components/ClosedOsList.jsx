@@ -1,9 +1,9 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { extractPrinterInfo } from '../domain/equipamentos/brandDetector';
 import { parseClosedOsLaudo, stripSignatureFromLaudo } from '../domain/chamados/laudoParser';
 import { getChecklistStats } from '../domain/chamados/checklistTemplate';
-import { getPecasBaixadasNaOS } from '../services/supabase/produtosService';
 import { OsChecklistSummary } from './OsChecklistSummary';
+import { ReopenOsModal } from './ReopenOsModal';
 
 const PERIOD_OPTIONS = [
   { id: 'todos', label: 'Todos' },
@@ -89,16 +89,15 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
 
   return (
     <article className="closed-os-card">
-      {/* Cabeçalho clicável para expandir/recolher */}
       <div className="closed-os-header" onClick={() => setExpanded((prev) => !prev)}>
         <div className="closed-os-header-left">
           <div className="closed-os-meta-row">
             <span className="closed-os-num">{numOsFormatted}</span>
-            <span className="closed-os-dot">•</span>
+            <span className="closed-os-dot" aria-hidden="true">·</span>
             <span className="closed-os-status">
               <i className="fa-solid fa-circle-check"></i> Concluído
             </span>
-            <span className="closed-os-dot">•</span>
+            <span className="closed-os-dot" aria-hidden="true">·</span>
             <span className="closed-os-date">{dataFechamentoFmt}</span>
           </div>
 
@@ -110,18 +109,18 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
           <div className="closed-os-printer">
             <i className="fa-solid fa-print"></i>
             <span>{fullPrinterName}</span>
-            {numSerie && <span className="closed-os-serial">Série: {numSerie}</span>}
+            {numSerie && <span className="closed-os-serial">· Série {numSerie}</span>}
           </div>
 
           {trocaStruct?.equipamento_novo_nome && (
             <div
               style={{
                 fontSize: '0.78rem',
-                color: '#34d399',
+                color: 'var(--ok-text)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '6px',
-                marginTop: '3px',
+                marginTop: '2px',
                 fontWeight: 600
               }}
             >
@@ -130,30 +129,15 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
             </div>
           )}
 
-          {/* Indicadores discretos do que foi registrado */}
           <div className="closed-os-summary-tags">
             {tecnicoNome && (
-              <span
-                className="closed-os-tag"
-                style={{
-                  background: 'rgba(56, 189, 248, 0.14)',
-                  borderColor: 'rgba(56, 189, 248, 0.32)',
-                  color: '#7dd3fc'
-                }}
-              >
+              <span className="closed-os-tag" style={{ color: 'var(--accent-text)' }}>
                 <i className="fa-solid fa-user-gear"></i>
-                Finalizado por: <strong style={{ color: '#f8fafc', marginLeft: '2px' }}>{tecnicoNome}</strong>
+                {tecnicoNome}
               </span>
             )}
             {hasTroca && (
-              <span
-                className="closed-os-tag"
-                style={{
-                  background: 'rgba(245, 158, 11, 0.16)',
-                  borderColor: 'rgba(245, 158, 11, 0.36)',
-                  color: '#fbbf24'
-                }}
-              >
+              <span className="closed-os-tag tag-warn">
                 <i className="fa-solid fa-arrows-rotate"></i>
                 Troca de Máquina
               </span>
@@ -190,27 +174,24 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
         </button>
       </div>
 
-      {/* Resumo curto do laudo quando recolhido */}
       {!expanded && (laudoPrincipal || os.descricao_problema) && (
         <div className="closed-os-preview" onClick={() => setExpanded(true)}>
           {laudoPrincipal ? (
             <>
-              <strong style={{ color: '#34d399' }}>Laudo: </strong>
+              <strong style={{ color: 'var(--ok-text)' }}>Laudo: </strong>
               {laudoPrincipal}
             </>
           ) : (
             <>
-              <strong style={{ color: '#94a3b8' }}>Problema: </strong>
+              <strong style={{ color: 'var(--text-secondary)' }}>Problema: </strong>
               {os.descricao_problema}
             </>
           )}
         </div>
       )}
 
-      {/* Detalhes Organizados em Blocos Limpos */}
       {expanded && (
         <div className="closed-os-body">
-          {/* 1. Problema Relatado */}
           {os.descricao_problema && (
             <div className="closed-os-section">
               <div className="closed-os-section-title">Problema relatado</div>
@@ -218,10 +199,9 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
             </div>
           )}
 
-          {/* 2. Laudo Técnico (limpo, sem texto bruto repetido) */}
           {laudoPrincipal && (
             <div className="closed-os-section closed-os-section-laudo">
-              <div className="closed-os-section-title" style={{ color: '#34d399' }}>
+              <div className="closed-os-section-title" style={{ color: 'var(--ok-text)' }}>
                 <i className="fa-solid fa-clipboard-check"></i> Laudo Técnico
               </div>
               <p className="closed-os-section-text" style={{ whiteSpace: 'pre-wrap' }}>
@@ -230,16 +210,15 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
             </div>
           )}
 
-          {/* 2.5 Troca de Equipamento */}
           {hasTroca && (
             <div
               className="closed-os-section"
               style={{
-                background: 'rgba(245, 158, 11, 0.08)',
-                borderColor: 'rgba(245, 158, 11, 0.28)'
+                background: 'var(--warn-bg)',
+                borderColor: 'var(--warn-border)'
               }}
             >
-              <div className="closed-os-section-title" style={{ color: '#fbbf24' }}>
+              <div className="closed-os-section-title" style={{ color: 'var(--warn-text)' }}>
                 <i className="fa-solid fa-arrows-rotate"></i> Troca de Equipamento
               </div>
               {trocaTexto ? (
@@ -269,14 +248,7 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
                 <div style={{ marginTop: '8px' }}>
                   <button
                     type="button"
-                    className="btn-mobile"
-                    style={{
-                      padding: '5px 10px',
-                      fontSize: '0.73rem',
-                      background: 'rgba(16, 185, 129, 0.16)',
-                      border: '1px solid rgba(16, 185, 129, 0.35)',
-                      color: '#34d399'
-                    }}
+                    className="btn-mobile btn-wats btn-mobile--compact"
                     onClick={() =>
                       onRequestReturnEquipment({
                         id: trocaStruct.equipamento_novo_id,
@@ -293,7 +265,6 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
             </div>
           )}
 
-          {/* 3. Peças Utilizadas e Contadores */}
           {(pecas.length > 0 || contadores) && (
             <div className="closed-os-two-col">
               {pecas.length > 0 && (
@@ -320,7 +291,6 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
             </div>
           )}
 
-          {/* 4. Checklist Técnico (sem duplicar!) */}
           {os.checklist_atendimento ? (
             <OsChecklistSummary checklistData={os.checklist_atendimento} />
           ) : checklistTexto ? (
@@ -334,7 +304,6 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
             </details>
           ) : null}
 
-          {/* 5. Assinatura do Cliente */}
           {assinaturaSrc && (
             <div className="closed-os-section">
               <div className="closed-os-section-title">
@@ -346,13 +315,12 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
             </div>
           )}
 
-          {/* 6. Rodapé de informações e ações */}
           <div className="closed-os-footer">
             <div className="closed-os-footer-info">
               {tecnicoNome && (
                 <span>
-                  <i className="fa-solid fa-user-gear" style={{ color: '#38bdf8' }}></i>{' '}
-                  Finalizado por: <strong style={{ color: '#f8fafc' }}>{tecnicoNome}</strong>
+                  <i className="fa-solid fa-user-gear" style={{ color: 'var(--accent-text)' }}></i>{' '}
+                  Finalizado por: <strong style={{ color: 'var(--text-primary)' }}>{tecnicoNome}</strong>
                 </span>
               )}
               {os.solicitante_nome && (
@@ -372,14 +340,7 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
               {onRequestReopen && (
                 <button
                   type="button"
-                  className="btn-mobile"
-                  style={{
-                    padding: '7px 12px',
-                    fontSize: '0.78rem',
-                    background: 'rgba(245, 158, 11, 0.16)',
-                    border: '1px solid rgba(245, 158, 11, 0.4)',
-                    color: '#fbbf24'
-                  }}
+                  className="btn-mobile btn-warn-soft btn-mobile--compact"
                   onClick={() => onRequestReopen(os)}
                 >
                   <i className="fa-solid fa-rotate-left"></i> Reabrir
@@ -389,8 +350,7 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
               {onOpenHistory && equipamentoId && (
                 <button
                   type="button"
-                  className="btn-mobile btn-call"
-                  style={{ padding: '7px 12px', fontSize: '0.78rem' }}
+                  className="btn-mobile btn-call btn-mobile--compact"
                   onClick={() => onOpenHistory(equipamentoId, fullPrinterName, numSerie)}
                 >
                   <i className="fa-solid fa-clock-rotate-left"></i> Histórico
@@ -402,8 +362,7 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
                   href={`https://maps.google.com/?q=${encodeURIComponent(enderecoCompleto)}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-mobile btn-maps"
-                  style={{ padding: '7px 12px', fontSize: '0.78rem' }}
+                  className="btn-mobile btn-maps btn-mobile--compact"
                 >
                   <i className="fa-solid fa-map-location-dot"></i> Maps
                 </a>
@@ -414,8 +373,7 @@ function ClosedOsCard({ os, onOpenHistory, onRequestReopen, onRequestReturnEquip
                   href={`https://wa.me/${waNumber}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="btn-mobile btn-wats"
-                  style={{ padding: '7px 12px', fontSize: '0.78rem' }}
+                  className="btn-mobile btn-wats btn-mobile--compact"
                 >
                   <i className="fa-brands fa-whatsapp"></i> WhatsApp
                 </a>
@@ -434,278 +392,6 @@ function getCurrentPeriodBounds() {
     nowTs: now.getTime(),
     startOfToday: new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
   };
-}
-
-function ReopenOsModal({ os, onClose, onConfirm }) {
-  const [targetStatus, setTargetStatus] = useState('em_atendimento');
-  const [motivo, setMotivo] = useState('');
-  const [submitting, setSubmitting] = useState(false);
-  const [loadingPecas, setLoadingPecas] = useState(true);
-  const [pecasBaixadas, setPecasBaixadas] = useState([]);
-  const [estornarPecas, setEstornarPecas] = useState(false);
-
-  const osId = os?.id_os_chamados || null;
-
-  useEffect(() => {
-    let active = true;
-    async function loadPecasOs() {
-      if (!osId) {
-        setLoadingPecas(false);
-        return;
-      }
-      try {
-        const items = await getPecasBaixadasNaOS(osId);
-        if (active) {
-          setPecasBaixadas(items);
-        }
-      } catch (err) {
-        console.warn('Erro ao consultar peças da OS para estorno:', err);
-      } finally {
-        if (active) setLoadingPecas(false);
-      }
-    }
-    loadPecasOs();
-    return () => {
-      active = false;
-    };
-  }, [osId]);
-
-  if (!os) return null;
-
-  const numOsFormatted = os.numero_os
-    ? `OS #${os.numero_os}`
-    : `OS #${String(os.id_os_chamados || '').substring(0, 8).toUpperCase()}`;
-  const clienteNome = os.parceiro?.nome_principal || os.solicitante_nome || 'Cliente';
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (submitting) return;
-    setSubmitting(true);
-    try {
-      const ok = await onConfirm(os, {
-        targetStatus,
-        motivo,
-        estornarPecas: estornarPecas && pecasBaixadas.length > 0
-      });
-      if (ok) {
-        onClose();
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  return (
-    <div className="modal-backdrop" onClick={() => !submitting && onClose()}>
-      <div className="modal-card" style={{ maxWidth: '470px' }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-title-row">
-          <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i className="fa-solid fa-rotate-left" style={{ color: '#fbbf24' }}></i>
-            Reabrir {numOsFormatted}
-          </h3>
-          <button
-            type="button"
-            className="modal-close-icon"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            &times;
-          </button>
-        </div>
-
-        <p style={{ fontSize: '0.84rem', color: '#cbd5e1', marginBottom: '14px', lineHeight: 1.45 }}>
-          Você está reabrindo o chamado de <strong style={{ color: '#f8fafc' }}>{clienteNome}</strong>. O histórico anterior permanece preservado.
-        </p>
-
-        <form onSubmit={handleSubmit}>
-          <div className="form-group-field" style={{ marginBottom: '14px' }}>
-            <label className="form-label-styled">Mover chamado para</label>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              <button
-                type="button"
-                onClick={() => setTargetStatus('em_atendimento')}
-                disabled={submitting}
-                style={{
-                  flex: 1,
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  border: `1px solid ${targetStatus === 'em_atendimento' ? 'rgba(245, 158, 11, 0.6)' : 'rgba(255, 255, 255, 0.1)'}`,
-                  background: targetStatus === 'em_atendimento' ? 'rgba(245, 158, 11, 0.18)' : 'rgba(255, 255, 255, 0.04)',
-                  color: targetStatus === 'em_atendimento' ? '#fbbf24' : '#94a3b8'
-                }}
-              >
-                <i className="fa-solid fa-wrench" style={{ marginRight: '6px' }}></i>
-                Em Curso
-              </button>
-              <button
-                type="button"
-                onClick={() => setTargetStatus('aberto')}
-                disabled={submitting}
-                style={{
-                  flex: 1,
-                  padding: '10px 12px',
-                  borderRadius: '10px',
-                  fontSize: '0.82rem',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  border: `1px solid ${targetStatus === 'aberto' ? 'rgba(56, 189, 248, 0.6)' : 'rgba(255, 255, 255, 0.1)'}`,
-                  background: targetStatus === 'aberto' ? 'rgba(56, 189, 248, 0.18)' : 'rgba(255, 255, 255, 0.04)',
-                  color: targetStatus === 'aberto' ? '#38bdf8' : '#94a3b8'
-                }}
-              >
-                <i className="fa-solid fa-folder-open" style={{ marginRight: '6px' }}></i>
-                Abertos
-              </button>
-            </div>
-          </div>
-
-          {/* Controle de Estoque / Estorno de Peças da OS */}
-          <div
-            className="form-group-field"
-            style={{
-              marginBottom: '14px',
-              background: estornarPecas ? 'rgba(16, 185, 129, 0.1)' : 'rgba(255, 255, 255, 0.03)',
-              border: `1px solid ${estornarPecas ? 'rgba(16, 185, 129, 0.35)' : 'rgba(255, 255, 255, 0.08)'}`,
-              borderRadius: '12px',
-              padding: '10px 12px'
-            }}
-          >
-            {loadingPecas ? (
-              <div style={{ fontSize: '0.78rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <i className="fa-solid fa-spinner fa-spin" style={{ color: '#38bdf8' }}></i>
-                Verificando peças baixadas nesta OS no Kardex...
-              </div>
-            ) : pecasBaixadas.length > 0 ? (
-              <>
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: '10px',
-                    cursor: submitting ? 'default' : 'pointer',
-                    userSelect: 'none'
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={estornarPecas}
-                    onChange={(e) => setEstornarPecas(e.target.checked)}
-                    disabled={submitting}
-                    style={{
-                      width: '17px',
-                      height: '17px',
-                      marginTop: '2px',
-                      accentColor: '#10b981',
-                      cursor: 'pointer',
-                      flexShrink: 0
-                    }}
-                  />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#f8fafc' }}>
-                      <i className="fa-solid fa-boxes-packing" style={{ color: '#34d399', marginRight: '6px' }}></i>
-                      Estornar peças desta OS de volta ao estoque
-                    </div>
-                    <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '3px', lineHeight: 1.35 }}>
-                      Marque apenas se fechou por engano ou retirou a peça. Se o item ficou no cliente, deixe desmarcado para não duplicar o saldo.
-                    </div>
-                  </div>
-                </label>
-
-                <div
-                  style={{
-                    marginTop: '8px',
-                    paddingTop: '8px',
-                    borderTop: '1px dashed rgba(255, 255, 255, 0.1)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '4px'
-                  }}
-                >
-                  {pecasBaixadas.map((p) => (
-                    <div
-                      key={String(p.produtoId)}
-                      style={{
-                        fontSize: '0.76rem',
-                        color: '#e2e8f0',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        background: 'rgba(7, 11, 18, 0.5)',
-                        padding: '5px 8px',
-                        borderRadius: '7px'
-                      }}
-                    >
-                      <span>
-                        <strong style={{ color: '#34d399' }}>{p.quantidade}x</strong> {p.nome}{' '}
-                        <span style={{ color: '#94a3b8', fontSize: '0.7rem' }}>[{p.codigo}]</span>
-                      </span>
-                      <span style={{ fontSize: '0.68rem', color: estornarPecas ? '#34d399' : '#94a3b8', fontWeight: 700 }}>
-                        {estornarPecas ? `+${p.quantidade} no estoque` : 'Mantido'}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            ) : (
-              <div style={{ fontSize: '0.76rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <i className="fa-solid fa-box-open" style={{ color: '#64748b' }}></i>
-                Nenhuma peça com baixa pendente no estoque vinculada a esta OS.
-              </div>
-            )}
-          </div>
-
-          <div className="form-group-field" style={{ marginBottom: '16px' }}>
-            <label className="form-label-styled">Motivo da reabertura (opcional)</label>
-            <textarea
-              className="input-styled"
-              rows="2"
-              placeholder="Ex.: Defeito retornou, complementar laudo ou ajustar peça..."
-              value={motivo}
-              onChange={(e) => setMotivo(e.target.value)}
-              disabled={submitting}
-            ></textarea>
-          </div>
-
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button
-              type="button"
-              className="btn-mobile"
-              onClick={onClose}
-              disabled={submitting}
-              style={{ flex: 1, background: 'rgba(148, 163, 184, 0.2)', color: '#cbd5e1' }}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="btn-mobile"
-              disabled={submitting || loadingPecas}
-              style={{
-                flex: 2,
-                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                color: '#ffffff',
-                fontWeight: 700
-              }}
-            >
-              {submitting ? (
-                <>
-                  <i className="fa-solid fa-spinner fa-spin"></i> Reabrindo...
-                </>
-              ) : (
-                <>
-                  <i className="fa-solid fa-rotate-left"></i>{' '}
-                  {estornarPecas && pecasBaixadas.length > 0 ? 'Reabrir e Estornar Peças' : 'Confirmar Reabertura'}
-                </>
-              )}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-  );
 }
 
 export function ClosedOsList({ list, selectedCity, onOpenHistory, onReopenOs, onRequestReturnEquipment }) {
@@ -755,7 +441,6 @@ export function ClosedOsList({ list, selectedCity, onOpenHistory, onReopenOs, on
 
   return (
     <div className="closed-os-wrapper">
-      {/* Barra de busca e filtro de período exclusiva dos Fechados */}
       <div className="closed-os-toolbar">
         <div className="closed-os-search-wrap">
           <i className="fa-solid fa-magnifying-glass closed-os-search-icon"></i>
@@ -798,7 +483,6 @@ export function ClosedOsList({ list, selectedCity, onOpenHistory, onReopenOs, on
         </div>
       </div>
 
-      {/* Lista de OS Fechadas */}
       {filteredAndSorted.length === 0 ? (
         <div className="closed-os-empty">
           <i className="fa-solid fa-circle-check"></i>

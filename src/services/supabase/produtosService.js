@@ -1,4 +1,5 @@
 import { supabase, ensureAuthSession, formatAuthUser } from './client';
+import { fetchAllPages } from './shared';
 
 const isMissingTableError = (error) => {
   if (!error) return false;
@@ -31,10 +32,12 @@ const getCurrentUserInfo = async () => {
 
 export const getEstoqueVolante = async () => {
   await ensureAuthSession();
-  const { data, error } = await supabase
-    .from('produtos')
-    .select('*')
-    .order('nome_produto', { ascending: true });
+  const { data, error } = await fetchAllPages(() =>
+    supabase
+      .from('produtos')
+      .select('*')
+      .order('nome_produto', { ascending: true })
+  );
 
   if (error) {
     throw new Error(error.message || 'Erro ao carregar produtos no Supabase.');
@@ -84,9 +87,12 @@ export const getHistoricoMovimentacoes = async () => {
       .select('*')
       .order('created_at', { ascending: false })
       .limit(50),
-    supabase
-      .from('produtos')
-      .select('id_produtos, nome_produto, codigo_sku')
+    fetchAllPages(() =>
+      supabase
+        .from('produtos')
+        .select('id_produtos, nome_produto, codigo_sku')
+        .order('id_produtos', { ascending: true })
+    )
   ]);
 
   if (movRes.error) {

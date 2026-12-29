@@ -104,18 +104,19 @@ export function AssignEquipmentModal({
   return (
     <div className="modal-backdrop" onClick={() => !submitting && onClose()}>
       <div className="modal-card" style={{ maxWidth: '490px' }} onClick={(e) => e.stopPropagation()}>
+        <div className="modal-sheet-handle" aria-hidden="true"></div>
         <div className="modal-title-row">
           <h3 className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <i className="fa-solid fa-print" style={{ color: '#38bdf8' }}></i>
+            <i className="fa-solid fa-print" style={{ color: 'var(--accent-text)' }}></i>
             Instalar / Retornar Máquina
           </h3>
-          <button type="button" className="modal-close-icon" onClick={onClose} disabled={submitting}>
+          <button type="button" className="modal-close-icon" onClick={onClose} disabled={submitting} aria-label="Fechar">
             &times;
           </button>
         </div>
 
-        <p style={{ fontSize: '0.82rem', color: '#cbd5e1', marginBottom: '14px', lineHeight: 1.45 }}>
-          Vincule uma impressora (<strong style={{ color: '#34d399' }}>Disponível</strong> ou <strong style={{ color: '#fbbf24' }}>Em Manutenção</strong>) de volta para <strong style={{ color: '#f8fafc' }}>{parceiro?.nome_principal}</strong>, atualizando o contrato e o histórico automaticamente.
+        <p style={{ fontSize: '0.84rem', color: 'var(--text-body)', marginBottom: '14px', lineHeight: 1.48 }}>
+          Vincule uma impressora (<strong style={{ color: 'var(--ok-text)' }}>Disponível</strong> ou <strong style={{ color: 'var(--warn-text)' }}>Em Manutenção</strong>) de volta para <strong style={{ color: 'var(--text-primary)' }}>{parceiro?.nome_principal}</strong>, atualizando o contrato e o histórico automaticamente.
         </p>
 
         <form onSubmit={handleSubmit}>
@@ -134,8 +135,8 @@ export function AssignEquipmentModal({
             />
 
             {loadingEquipments ? (
-              <div style={{ fontSize: '0.8rem', color: '#94a3b8', padding: '10px 0', textAlign: 'center' }}>
-                <i className="fa-solid fa-spinner fa-spin" style={{ marginRight: '6px', color: '#38bdf8' }}></i>
+              <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', padding: '10px 0', textAlign: 'center' }}>
+                <i className="fa-solid fa-spinner fa-spin" style={{ marginRight: '6px', color: 'var(--accent-text)' }}></i>
                 Carregando equipamentos...
               </div>
             ) : (
@@ -156,7 +157,7 @@ export function AssignEquipmentModal({
             )}
 
             {selectedEquip && (
-              <div style={{ fontSize: '0.75rem', color: isMaintenanceReturn ? '#fbbf24' : '#34d399', marginTop: '6px' }}>
+              <div style={{ fontSize: '0.78rem', color: isMaintenanceReturn ? 'var(--warn-text)' : 'var(--ok-text)', marginTop: '6px' }}>
                 <i className={`fa-solid ${isMaintenanceReturn ? 'fa-screwdriver-wrench' : 'fa-circle-check'}`} style={{ marginRight: '5px' }}></i>
                 Tipo registrado: <strong>{isMaintenanceReturn ? 'Retorno de Manutenção' : 'Instalação'}</strong>
               </div>
@@ -166,10 +167,10 @@ export function AssignEquipmentModal({
           <div className="form-row-responsive">
             {(parceiro?.localizacoes || []).length > 0 && (
               <div className="form-group-field">
-                <label className="form-label-styled" style={{ fontSize: '0.72rem' }}>Unidade / Local</label>
+                <label className="form-label-styled" style={{ fontSize: '0.75rem' }}>Unidade / Local</label>
                 <select
                   className="input-styled"
-                  style={{ fontSize: '0.8rem', padding: '7px 10px' }}
+                  style={{ fontSize: '0.84rem', padding: '9px 10px' }}
                   value={localizacaoId}
                   onChange={(e) => setLocalizacaoId(e.target.value)}
                   disabled={submitting}
@@ -186,10 +187,10 @@ export function AssignEquipmentModal({
 
             {contratos.length > 0 && (
               <div className="form-group-field">
-                <label className="form-label-styled" style={{ fontSize: '0.72rem' }}>Contrato</label>
+                <label className="form-label-styled" style={{ fontSize: '0.75rem' }}>Contrato</label>
                 <select
                   className="input-styled"
-                  style={{ fontSize: '0.8rem', padding: '7px 10px' }}
+                  style={{ fontSize: '0.84rem', padding: '9px 10px' }}
                   value={contratoId}
                   onChange={(e) => setContratoId(e.target.value)}
                   disabled={submitting}
@@ -207,11 +208,11 @@ export function AssignEquipmentModal({
 
           <div className="form-row-responsive">
             <div className="form-group-field">
-              <label className="form-label-styled" style={{ fontSize: '0.72rem' }}>Contador Atual (opcional)</label>
+              <label className="form-label-styled" style={{ fontSize: '0.75rem' }}>Contador Atual (opcional)</label>
               <input
                 type="number"
                 className="input-styled"
-                style={{ fontSize: '0.8rem', padding: '7px 10px' }}
+                style={{ fontSize: '0.84rem', padding: '9px 10px' }}
                 placeholder="Ex: 78836"
                 value={contadorLeitura}
                 onChange={(e) => setContadorLeitura(e.target.value)}
@@ -220,11 +221,11 @@ export function AssignEquipmentModal({
               />
             </div>
             <div className="form-group-field">
-              <label className="form-label-styled" style={{ fontSize: '0.72rem' }}>IP de Rede (opcional)</label>
+              <label className="form-label-styled" style={{ fontSize: '0.75rem' }}>IP de Rede (opcional)</label>
               <input
                 type="text"
                 className="input-styled"
-                style={{ fontSize: '0.8rem', padding: '7px 10px' }}
+                style={{ fontSize: '0.84rem', padding: '9px 10px' }}
                 placeholder="Ex: 10.100.12.123"
                 value={enderecoIp}
                 onChange={(e) => setEnderecoIp(e.target.value)}
@@ -235,11 +236,11 @@ export function AssignEquipmentModal({
 
           <div className="form-row-responsive" style={{ marginBottom: '16px' }}>
             <div className="form-group-field" style={{ marginBottom: 0 }}>
-              <label className="form-label-styled" style={{ fontSize: '0.72rem' }}>Setor (opcional)</label>
+              <label className="form-label-styled" style={{ fontSize: '0.75rem' }}>Setor (opcional)</label>
               <input
                 type="text"
                 className="input-styled"
-                style={{ fontSize: '0.8rem', padding: '7px 10px' }}
+                style={{ fontSize: '0.84rem', padding: '9px 10px' }}
                 placeholder="Ex: Administrativo"
                 value={setor}
                 onChange={(e) => setSetor(e.target.value)}
@@ -247,11 +248,11 @@ export function AssignEquipmentModal({
               />
             </div>
             <div className="form-group-field" style={{ marginBottom: 0 }}>
-              <label className="form-label-styled" style={{ fontSize: '0.72rem' }}>Observação (opcional)</label>
+              <label className="form-label-styled" style={{ fontSize: '0.75rem' }}>Observação (opcional)</label>
               <input
                 type="text"
                 className="input-styled"
-                style={{ fontSize: '0.8rem', padding: '7px 10px' }}
+                style={{ fontSize: '0.84rem', padding: '9px 10px' }}
                 placeholder="Ex: Retorno ao cliente"
                 value={motivo}
                 onChange={(e) => setMotivo(e.target.value)}
@@ -263,10 +264,10 @@ export function AssignEquipmentModal({
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
               type="button"
-              className="btn-mobile"
+              className="btn-mobile btn-neutral"
               onClick={onClose}
               disabled={submitting}
-              style={{ flex: 1, background: 'rgba(148, 163, 184, 0.2)', color: '#cbd5e1' }}
+              style={{ flex: 1 }}
             >
               Cancelar
             </button>

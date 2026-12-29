@@ -3,6 +3,7 @@ import {
   DEFAULT_OS_STATUS_TEMPLATE,
   resolveOsWhatsappTarget,
   renderOsStatusMessage,
+  buildRemessaDeliveryMessage,
   buildWhatsappWebUrl
 } from '../../domain/whatsapp/osSummaryBuilder';
 
@@ -181,6 +182,76 @@ export const apiDispararComprovanteOsWhatsapp = async ({
     telefone: target.formattedPhone || target.rawPhone,
     waNumber: target.waNumber,
     contatoNome: target.contatoNome,
+    logSaved: logRes.saved
+  };
+};
+
+export const apiDispararComprovanteRemessaWhatsapp = async ({
+  remessa,
+  item,
+  contadorFinalAntigo,
+  contadorInicialNovo,
+  destinoAntigo = 'Em Manutenção',
+  enderecoIp = '',
+  setor = '',
+  recebedorNome = '',
+  observacoes = '',
+  tecnicoNome = '',
+  usuarioId = null,
+  telefoneOverride = ''
+}) => {
+  const fakeOsTarget = {
+    parceiro: remessa?.parceiro || {},
+    parceiro_localizacao: remessa?.localizacao || {}
+  };
+  const target = resolveOsWhatsappTarget(fakeOsTarget, telefoneOverride);
+
+  if (!target.hasValidPhone) {
+    return {
+      ok: false,
+      reason: 'missing_phone',
+      error: 'Telefone de WhatsApp do cliente não informado ou inválido.'
+    };
+  }
+
+  const mensagem = buildRemessaDeliveryMessage({
+    remessa,
+    item,
+    contadorFinalAntigo,
+    contadorInicialNovo,
+    destinoAntigo,
+    enderecoIp,
+    setor,
+    recebedorNome,
+    observacoes,
+    tecnicoNome
+  });
+
+  const waUrl = buildWhatsappWebUrl(target.waNumber, mensagem);
+  const parceiroId = remessa?.parceiro_id ?? remessa?.parceiro?.id_parceiros ?? null;
+
+  const logRes = await apiRegistrarWhatsappLog({
+    chamadoId: null,
+    parceiroId,
+    telefone: target.waNumber,
+    tipoEvento: 'remessa_entrega',
+    mensagem,
+    status: 'enviado',
+    externalId: 'app_tecnico_remessa_wa',
+    usuarioId
+  });
+
+  return {
+    ok: true,
+    tipo: 'remessa',
+    mode: 'wa_link',
+    mensagem,
+    waUrl,
+    telefone: target.formattedPhone || target.rawPhone,
+    waNumber: target.waNumber,
+    contatoNome: recebedorNome || target.contatoNome,
+    numeroOs: remessa?.codigo || `REM #${remessa?.id_remessa || ''}`,
+    clienteNome: remessa?.parceiro?.nome_principal || 'Cliente',
     logSaved: logRes.saved
   };
 };

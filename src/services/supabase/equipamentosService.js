@@ -1,24 +1,15 @@
 import { supabase, ensureAuthSession } from './client';
-
-async function fetchAllEquipmentPages(buildQuery, pageSize = 1000, maxPages = 10) {
-  const all = [];
-  for (let page = 0; page < maxPages; page += 1) {
-    const from = page * pageSize;
-    const to = from + pageSize - 1;
-    const { data, error } = await buildQuery().range(from, to);
-    if (error) return { data: all, error };
-    const chunk = data || [];
-    all.push(...chunk);
-    if (chunk.length < pageSize) break;
-  }
-  return { data: all, error: null };
-}
+import {
+  fetchAllPages,
+  isActiveContractItem,
+  closeContractItemRow
+} from './shared';
 
 export const apiFetchEquipamentosDisponiveis = async () => {
   await ensureAuthSession();
 
   const [eqRes, marcasRes, modelosRes] = await Promise.all([
-    fetchAllEquipmentPages(() =>
+    fetchAllPages(() =>
       supabase
         .from('equipamentos')
         .select('id_equipamentos, patrimonio, numero_serie, status, localizacao_id, marca_id, modelo_id, contador_inicial, detalhes_equipamento')
@@ -63,16 +54,6 @@ export const apiFetchEquipamentosDisponiveis = async () => {
       contadorInicial: Number(eq.contador_inicial) || 0
     };
   });
-};
-
-const INACTIVE_CONTRACT_ITEM_STATUSES = ['retirado', 'inativo', 'cancelado', 'substituido', 'substituído', 'encerrado'];
-
-const isActiveContractItem = (item) => {
-  if (!item) return false;
-  if (item.data_retirada) return false;
-  const st = String(item.status || '').trim().toLowerCase();
-  if (!st) return true;
-  return !INACTIVE_CONTRACT_ITEM_STATUSES.includes(st);
 };
 
 async function findActiveContractItemForEquipment(equipamentoId, preferredContratoId = null) {
@@ -139,39 +120,6 @@ async function resolveClientLocationAndContract({ os, itemContratoAtual }) {
   return { localizacaoId, contratoId };
 }
 
-async function closeOldContractItem(itemId, todayDate, nowIso) {
-  const statusCandidates = ['Substituído', 'Retirado', 'Inativo'];
-  for (const statusVal of statusCandidates) {
-    const { error } = await supabase
-      .from('contratos_itens')
-      .update({
-        status: statusVal,
-        data_retirada: todayDate,
-        updated_at: nowIso
-      })
-      .eq('id_contratos_itens', itemId);
-
-    if (!error) return { ok: true, usedStatus: statusVal };
-    const msg = String(error.message || '').toLowerCase();
-    const isCheckError = String(error.code || '') === '23514' || msg.includes('check constraint');
-    if (!isCheckError) {
-      return { ok: false, error: error.message };
-    }
-  }
-
-  // Fallback: marca data_retirada mantendo o status original se houver CHECK desconhecido
-  const { error: fallbackErr } = await supabase
-    .from('contratos_itens')
-    .update({
-      data_retirada: todayDate,
-      updated_at: nowIso
-    })
-    .eq('id_contratos_itens', itemId);
-
-  if (fallbackErr) return { ok: false, error: fallbackErr.message };
-  return { ok: true, usedStatus: null };
-}
-
 async function swapEquipmentInContract({
   itemContratoAtual,
   contratoId,
@@ -207,7 +155,7 @@ async function swapEquipmentInContract({
 
     if (!insertErr) {
       // 2. Só encerra o item anterior após confirmar que a nova impressora entrou no contrato
-      const closeRes = await closeOldContractItem(itemContratoAtual.id_contratos_itens, todayDate, nowIso);
+      const closeRes = await closeContractItemRow(itemContratoAtual.id_contratos_itens, todayDate, nowIso);
       if (!closeRes.ok) {
         return { ok: false, error: `Nova impressora vinculada ao contrato, mas não foi possível encerrar a anterior: ${closeRes.error}` };
       }
@@ -413,7 +361,7 @@ export const apiFetchEquipamentosForaDeEstoque = async () => {
   await ensureAuthSession();
 
   const [eqRes, marcasRes, modelosRes] = await Promise.all([
-    fetchAllEquipmentPages(() =>
+    fetchAllPages(() =>
       supabase
         .from('equipamentos')
         .select('id_equipamentos, patrimonio, numero_serie, status, localizacao_id, marca_id, modelo_id, detalhes_equipamento')
@@ -508,7 +456,7 @@ export const apiDevolverEquipamentoEstoque = async ({
 
   const ativos = (itensContrato || []).filter(isActiveContractItem);
   for (const item of ativos) {
-    await closeOldContractItem(item.id_contratos_itens, todayDate, nowIso);
+    await closeContractItemRow(item.id_contratos_itens, todayDate, nowIso);
   }
 
   // 3. Registra a devolução em equipamentos_movimentacao
@@ -544,7 +492,7 @@ export const apiFetchEquipamentosParaInstalacao = async ({ includeManutencao = t
   await ensureAuthSession();
 
   const [eqRes, marcasRes, modelosRes] = await Promise.all([
-    fetchAllEquipmentPages(() => {
+    fetchAllPages(() => {
       let q = supabase
         .from('equipamentos')
         .select('id_equipamentos, patrimonio, numero_serie, status, localizacao_id, marca_id, modelo_id, contador_inicial, detalhes_equipamento')

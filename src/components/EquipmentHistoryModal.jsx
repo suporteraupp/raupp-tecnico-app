@@ -40,32 +40,33 @@ export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroS
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: '540px' }}
       >
+        <div className="modal-sheet-handle" aria-hidden="true"></div>
         <div className="modal-title-row">
           <div>
             <div className="modal-title">
-              <i className="fa-solid fa-clock-rotate-left" style={{ color: '#38bdf8' }}></i>
+              <i className="fa-solid fa-clock-rotate-left" style={{ color: 'var(--accent-text)' }}></i>
               Histórico do Equipamento
             </div>
-            <div style={{ fontSize: '0.84rem', color: '#94a3b8', marginTop: '4px' }}>
-              <strong style={{ color: '#f8fafc' }}>{equipamentoLabel || 'Impressora'}</strong>
-              {numeroSerie && <span> • Série: <strong style={{ color: '#38bdf8' }}>{numeroSerie}</strong></span>}
+            <div style={{ fontSize: '0.84rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
+              <strong style={{ color: 'var(--text-primary)' }}>{equipamentoLabel || 'Impressora'}</strong>
+              {numeroSerie && <span> · Série: <strong style={{ color: 'var(--accent-text)' }}>{numeroSerie}</strong></span>}
             </div>
           </div>
 
-          <button className="modal-close-icon" onClick={onClose} title="Fechar">
+          <button type="button" className="modal-close-icon" onClick={onClose} title="Fechar" aria-label="Fechar">
             &times;
           </button>
         </div>
 
         <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
           {loading ? (
-            <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8' }}>
-              <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: '#00a2e8' }}></i>
+            <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-secondary)' }}>
+              <i className="fa-solid fa-spinner fa-spin fa-2x" style={{ color: 'var(--primary)' }}></i>
               <p style={{ marginTop: '12px', fontWeight: 500 }}>Carregando histórico do equipamento...</p>
             </div>
           ) : history.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px 20px', color: '#94a3b8' }}>
-              <i className="fa-solid fa-clipboard-question fa-3x" style={{ opacity: 0.4 }}></i>
+            <div style={{ textAlign: 'center', padding: '40px 20px', color: 'var(--text-secondary)' }}>
+              <i className="fa-solid fa-clipboard-question fa-3x" style={{ opacity: 0.45 }}></i>
               <p style={{ marginTop: '12px', fontWeight: 500 }}>Nenhum atendimento anterior registrado para este equipamento.</p>
             </div>
           ) : (
@@ -87,24 +88,28 @@ export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroS
               const isConcluido = matchesStatus(osItem.status_chamado, TAB_STATUS_CONCLUIDO);
               const isEmCurso = matchesStatus(osItem.status_chamado, TAB_STATUS_EM_CURSO);
 
-              const statusColor = isConcluido ? '#10b981' : isEmCurso ? '#f59e0b' : '#38bdf8';
+              const statusTone = isConcluido
+                ? { text: 'var(--ok-text)', bg: 'var(--ok-bg)', border: 'var(--ok-border)', stripe: 'var(--success)' }
+                : isEmCurso
+                  ? { text: 'var(--warn-text)', bg: 'var(--warn-bg)', border: 'var(--warn-border)', stripe: 'var(--warning)' }
+                  : { text: 'var(--accent-text)', bg: 'var(--accent-soft)', border: 'var(--accent-border)', stripe: 'var(--primary)' };
               const statusLabel = isConcluido ? 'Concluído' : isEmCurso ? 'Em Atendimento' : 'Aberto';
 
               return (
                 <div
                   key={osItem.id_os_chamados}
                   style={{
-                    background: 'rgba(7, 9, 14, 0.75)',
-                    border: '1px solid rgba(255, 255, 255, 0.08)',
-                    borderLeft: `4px solid ${statusColor}`,
+                    background: 'var(--bg-surface-sub)',
+                    border: '1px solid var(--border-subtle)',
+                    borderLeft: `4px solid ${statusTone.stripe}`,
                     borderRadius: '14px',
                     padding: '12px 14px'
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
                       <span className="os-tag" style={{ fontSize: '0.78rem' }}>{numOs}</span>
-                      <span style={{ fontSize: '0.76rem', color: '#94a3b8' }}>
+                      <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
                         <i className="fa-regular fa-calendar" style={{ marginRight: '4px' }}></i>
                         {dateStr}
                       </span>
@@ -115,53 +120,62 @@ export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroS
                         fontSize: '0.72rem',
                         fontWeight: 700,
                         padding: '2px 8px',
-                        borderRadius: '10px',
-                        background: `${statusColor}20`,
-                        color: statusColor,
-                        border: `1px solid ${statusColor}40`
+                        borderRadius: '8px',
+                        background: statusTone.bg,
+                        color: statusTone.text,
+                        border: `1px solid ${statusTone.border}`
                       }}
                     >
                       {statusLabel}
                     </span>
                   </div>
 
-                  <div style={{ fontSize: '0.84rem', color: '#cbd5e1', marginBottom: '6px' }}>
-                    <strong style={{ color: '#60a5fa' }}>Problema:</strong> {osItem.descricao_problema || 'Não informado'}
+                  <div style={{ fontSize: '0.84rem', color: 'var(--text-body)', marginBottom: '6px', lineHeight: 1.45 }}>
+                    <strong style={{ color: 'var(--accent-text)' }}>Problema:</strong> {osItem.descricao_problema || 'Não informado'}
                   </div>
 
                   {osItem.tecnico_nome && (
-                    <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <i className="fa-solid fa-user-gear" style={{ color: '#38bdf8' }}></i>
+                    <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginBottom: '6px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <i className="fa-solid fa-user-gear" style={{ color: 'var(--accent-text)' }}></i>
                       <span>
                         {isConcluido ? 'Finalizado por:' : 'Técnico:'}{' '}
-                        <strong style={{ color: '#f8fafc' }}>{osItem.tecnico_nome}</strong>
+                        <strong style={{ color: 'var(--text-primary)' }}>{osItem.tecnico_nome}</strong>
                       </span>
                     </div>
                   )}
 
                   {(laudoPrincipal || pecas.length > 0 || contadores || validSignatureSrc) && (
-                    <div style={{ fontSize: '0.82rem', background: 'rgba(16, 185, 129, 0.08)', padding: '8px 10px', borderRadius: '8px', marginTop: '6px' }}>
-                      <strong style={{ color: '#34d399', fontSize: '0.72rem', display: 'block', textTransform: 'uppercase', marginBottom: '3px' }}>
+                    <div
+                      style={{
+                        fontSize: '0.82rem',
+                        background: 'var(--ok-bg)',
+                        border: '1px solid var(--ok-border)',
+                        padding: '8px 10px',
+                        borderRadius: '10px',
+                        marginTop: '6px'
+                      }}
+                    >
+                      <strong style={{ color: 'var(--ok-text)', fontSize: '0.72rem', display: 'block', textTransform: 'uppercase', marginBottom: '3px' }}>
                         Laudo Técnico Anterior:
                       </strong>
                       {laudoPrincipal && (
-                        <span style={{ color: '#f1f5f9', whiteSpace: 'pre-wrap', display: 'block' }}>{laudoPrincipal}</span>
+                        <span style={{ color: 'var(--text-primary)', whiteSpace: 'pre-wrap', display: 'block' }}>{laudoPrincipal}</span>
                       )}
                       {pecas.length > 0 && (
-                        <div style={{ fontSize: '0.76rem', color: '#cbd5e1', marginTop: '6px' }}>
-                          <strong style={{ color: '#38bdf8' }}>Peças:</strong> {pecas.join('; ')}
+                        <div style={{ fontSize: '0.78rem', color: 'var(--text-body)', marginTop: '6px' }}>
+                          <strong style={{ color: 'var(--accent-text)' }}>Peças:</strong> {pecas.join('; ')}
                         </div>
                       )}
                       {contadores && (
-                        <div style={{ fontSize: '0.76rem', color: '#38bdf8', marginTop: '4px', fontWeight: 600 }}>
+                        <div style={{ fontSize: '0.78rem', color: 'var(--accent-text)', marginTop: '4px', fontWeight: 600 }}>
                           {contadores}
                         </div>
                       )}
 
                       {validSignatureSrc && (
-                        <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed rgba(52, 211, 153, 0.3)' }}>
-                          <span style={{ fontSize: '0.7rem', color: '#38bdf8', display: 'block', marginBottom: '4px' }}>Assinatura Coletada:</span>
-                          <div style={{ background: '#ffffff', borderRadius: '4px', padding: '4px 8px', display: 'inline-block' }}>
+                        <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed var(--ok-border)' }}>
+                          <span style={{ fontSize: '0.72rem', color: 'var(--accent-text)', display: 'block', marginBottom: '4px' }}>Assinatura Coletada:</span>
+                          <div style={{ background: '#ffffff', border: '1px solid var(--border-subtle)', borderRadius: '6px', padding: '4px 8px', display: 'inline-block' }}>
                             <img src={validSignatureSrc} alt="Assinatura" style={{ maxHeight: '45px', display: 'block' }} />
                           </div>
                         </div>
@@ -180,6 +194,7 @@ export function EquipmentHistoryModal({ equipamentoId, equipamentoLabel, numeroS
 
         <div style={{ marginTop: '18px', textAlign: 'right' }}>
           <button
+            type="button"
             className="btn-mobile btn-call"
             onClick={onClose}
             style={{ width: '100%', justifyContent: 'center' }}

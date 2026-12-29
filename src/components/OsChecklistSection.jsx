@@ -6,25 +6,25 @@ const STATUS_BUTTONS = [
     value: 'ok',
     label: 'OK',
     icon: 'fa-check',
-    activeBg: 'rgba(16, 185, 129, 0.22)',
-    activeBorder: 'rgba(16, 185, 129, 0.55)',
-    activeColor: '#34d399'
+    activeBg: 'var(--ok-bg)',
+    activeBorder: 'var(--ok-border)',
+    activeColor: 'var(--ok-text)'
   },
   {
     value: 'atencao',
     label: 'Atenção',
     icon: 'fa-triangle-exclamation',
-    activeBg: 'rgba(245, 158, 11, 0.22)',
-    activeBorder: 'rgba(245, 158, 11, 0.55)',
-    activeColor: '#fbbf24'
+    activeBg: 'var(--warn-bg)',
+    activeBorder: 'var(--warn-border)',
+    activeColor: 'var(--warn-text)'
   },
   {
     value: 'na',
     label: 'N/A',
     icon: 'fa-minus',
-    activeBg: 'rgba(148, 163, 184, 0.22)',
-    activeBorder: 'rgba(148, 163, 184, 0.5)',
-    activeColor: '#cbd5e1'
+    activeBg: 'var(--bg-surface-soft)',
+    activeBorder: 'var(--border-strong)',
+    activeColor: 'var(--text-primary)'
   }
 ];
 
@@ -41,31 +41,20 @@ export function OsChecklistSection({
   const progressPct = stats.total > 0 ? Math.round((stats.avaliados / stats.total) * 100) : 0;
 
   return (
-    <div
-      className="form-group-field"
-      style={{
-        background: 'rgba(255, 255, 255, 0.03)',
-        padding: '12px',
-        borderRadius: '12px',
-        border: '1px solid rgba(255, 255, 255, 0.08)'
-      }}
-    >
+    <div className="sheet-section-box">
       {/* Cabeçalho + Progresso */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
         <label className="form-label-styled" style={{ display: 'flex', alignItems: 'center', gap: '6px', margin: 0 }}>
-          <i className="fa-solid fa-list-check" style={{ color: '#38bdf8' }}></i>
+          <i className="fa-solid fa-list-check" style={{ color: 'var(--accent-text)' }}></i>
           Checklist Técnico *
         </label>
 
         <span
+          className="tabular-nums"
           style={{
-            fontSize: '0.72rem',
-            fontWeight: 700,
-            padding: '2px 9px',
-            borderRadius: '10px',
-            background: stats.pendentes === 0 ? 'rgba(16, 185, 129, 0.18)' : 'rgba(56, 189, 248, 0.14)',
-            color: stats.pendentes === 0 ? '#34d399' : '#38bdf8',
-            border: `1px solid ${stats.pendentes === 0 ? 'rgba(16, 185, 129, 0.4)' : 'rgba(56, 189, 248, 0.3)'}`
+            fontSize: '0.76rem',
+            fontWeight: 800,
+            color: stats.pendentes === 0 ? 'var(--ok-text)' : 'var(--accent-text)'
           }}
         >
           {stats.avaliados}/{stats.total} avaliados ({progressPct}%)
@@ -77,7 +66,7 @@ export function OsChecklistSection({
         style={{
           width: '100%',
           height: '6px',
-          background: 'rgba(148, 163, 184, 0.15)',
+          background: 'var(--bg-surface-soft)',
           borderRadius: '4px',
           overflow: 'hidden',
           marginBottom: '10px'
@@ -87,33 +76,32 @@ export function OsChecklistSection({
           style={{
             width: `${progressPct}%`,
             height: '100%',
-            background: stats.pendentes === 0
-              ? 'linear-gradient(90deg, #10b981, #34d399)'
-              : 'linear-gradient(90deg, #0284c7, #38bdf8)',
-            transition: 'width 0.25s ease'
+            background: stats.pendentes === 0 ? 'var(--prio-baixa)' : 'var(--raupp-blue-primary)',
+            transition: 'width 0.2s ease'
           }}
         />
       </div>
 
-      {/* Resumo de contadores */}
-      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '10px', fontSize: '0.7rem', fontWeight: 700 }}>
-        <span style={{ color: '#34d399', background: 'rgba(16, 185, 129, 0.12)', padding: '2px 7px', borderRadius: '6px' }}>
-          OK: {stats.ok}
-        </span>
+      {/* Resumo inline de contadores */}
+      <div className="meta-inline-row" style={{ marginBottom: '10px', fontSize: '0.74rem', fontWeight: 700 }}>
+        <span style={{ color: 'var(--ok-text)' }}>OK: {stats.ok}</span>
         {stats.atencao > 0 && (
-          <span style={{ color: '#fbbf24', background: 'rgba(245, 158, 11, 0.14)', padding: '2px 7px', borderRadius: '6px' }}>
-            Atenção: {stats.atencao}
-          </span>
+          <>
+            <span className="meta-sep">·</span>
+            <span style={{ color: 'var(--warn-text)' }}>Atenção: {stats.atencao}</span>
+          </>
         )}
         {stats.na > 0 && (
-          <span style={{ color: '#cbd5e1', background: 'rgba(148, 163, 184, 0.14)', padding: '2px 7px', borderRadius: '6px' }}>
-            N/A: {stats.na}
-          </span>
+          <>
+            <span className="meta-sep">·</span>
+            <span style={{ color: 'var(--text-secondary)' }}>N/A: {stats.na}</span>
+          </>
         )}
         {stats.pendentes > 0 && (
-          <span style={{ color: '#f87171', background: 'rgba(239, 68, 68, 0.14)', padding: '2px 7px', borderRadius: '6px' }}>
-            Pendentes: {stats.pendentes}
-          </span>
+          <>
+            <span className="meta-sep">·</span>
+            <span style={{ color: 'var(--danger-text)' }}>Pendentes: {stats.pendentes}</span>
+          </>
         )}
       </div>
 
@@ -130,15 +118,15 @@ export function OsChecklistSection({
             <div
               key={cat.categoria}
               style={{
-                background: 'rgba(15, 23, 42, 0.65)',
+                background: 'var(--bg-card)',
                 border: `1px solid ${
                   catHasAttention
-                    ? 'rgba(245, 158, 11, 0.35)'
+                    ? 'var(--warn-border)'
                     : catComplete
-                    ? 'rgba(16, 185, 129, 0.32)'
-                    : 'rgba(255, 255, 255, 0.08)'
+                    ? 'var(--ok-border)'
+                    : 'var(--border-subtle)'
                 }`,
-                borderRadius: '10px',
+                borderRadius: '12px',
                 overflow: 'hidden'
               }}
             >
@@ -147,9 +135,9 @@ export function OsChecklistSection({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
-                  gap: '6px',
-                  padding: '9px 10px',
-                  background: 'rgba(255, 255, 255, 0.025)'
+                  gap: '8px',
+                  padding: '8px 10px',
+                  minHeight: '46px'
                 }}
               >
                 <button
@@ -157,14 +145,16 @@ export function OsChecklistSection({
                   onClick={() => onToggleCategory(catIdx)}
                   style={{
                     flex: 1,
+                    minHeight: '36px',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '8px',
                     background: 'none',
                     border: 'none',
-                    color: '#f8fafc',
-                    fontSize: '0.82rem',
+                    color: 'var(--text-primary)',
+                    fontSize: '0.84rem',
                     fontWeight: 700,
+                    fontFamily: 'inherit',
                     cursor: 'pointer',
                     textAlign: 'left',
                     padding: 0
@@ -172,17 +162,15 @@ export function OsChecklistSection({
                 >
                   <i
                     className={`fa-solid ${isOpen ? 'fa-chevron-down' : 'fa-chevron-right'}`}
-                    style={{ color: '#38bdf8', fontSize: '0.72rem', width: '12px' }}
+                    style={{ color: 'var(--accent-text)', fontSize: '0.74rem', width: '12px' }}
                   ></i>
                   <span>{cat.categoria}</span>
                   <span
+                    className="tabular-nums"
                     style={{
-                      fontSize: '0.68rem',
+                      fontSize: '0.72rem',
                       fontWeight: 700,
-                      padding: '1px 6px',
-                      borderRadius: '8px',
-                      background: catComplete ? 'rgba(16, 185, 129, 0.18)' : 'rgba(255, 255, 255, 0.08)',
-                      color: catComplete ? '#34d399' : '#94a3b8'
+                      color: catComplete ? 'var(--ok-text)' : 'var(--text-secondary)'
                     }}
                   >
                     {catDone}/{catTotal}
@@ -193,19 +181,10 @@ export function OsChecklistSection({
                   type="button"
                   onClick={() => onMarkCategoryOk(catIdx)}
                   title="Marcar todos os itens desta categoria como OK"
-                  style={{
-                    background: 'rgba(16, 185, 129, 0.14)',
-                    border: '1px solid rgba(16, 185, 129, 0.35)',
-                    color: '#34d399',
-                    padding: '3px 8px',
-                    borderRadius: '8px',
-                    fontSize: '0.68rem',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
-                  }}
+                  className="btn-mobile btn-wats"
+                  style={{ minHeight: '36px', padding: '5px 10px', fontSize: '0.72rem' }}
                 >
-                  <i className="fa-solid fa-check-double" style={{ marginRight: '4px' }}></i>
+                  <i className="fa-solid fa-check-double"></i>
                   Tudo OK
                 </button>
               </div>
@@ -213,8 +192,8 @@ export function OsChecklistSection({
               {isOpen && (
                 <div
                   style={{
-                    padding: '8px 10px',
-                    borderTop: '1px solid rgba(255, 255, 255, 0.06)',
+                    padding: '10px',
+                    borderTop: '1px solid var(--border-subtle)',
                     display: 'flex',
                     flexDirection: 'column',
                     gap: '8px'
@@ -227,13 +206,13 @@ export function OsChecklistSection({
                         display: 'flex',
                         flexDirection: 'column',
                         gap: '6px',
-                        padding: '8px',
-                        borderRadius: '8px',
-                        background: 'rgba(255, 255, 255, 0.025)',
-                        border: '1px solid rgba(255, 255, 255, 0.05)'
+                        padding: '8px 10px',
+                        borderRadius: '10px',
+                        background: 'var(--bg-surface-sub)',
+                        border: '1px solid var(--border-subtle)'
                       }}
                     >
-                      <span style={{ fontSize: '0.8rem', color: '#e2e8f0', fontWeight: 500, lineHeight: 1.3 }}>
+                      <span style={{ fontSize: '0.82rem', color: 'var(--text-body)', fontWeight: 600, lineHeight: 1.35 }}>
                         {item.descricao}
                       </span>
 
@@ -247,19 +226,21 @@ export function OsChecklistSection({
                               onClick={() => onSetItemStatus(catIdx, itemIdx, isActive ? 'pendente' : btn.value)}
                               style={{
                                 flex: 1,
-                                padding: '5px 8px',
-                                borderRadius: '7px',
-                                fontSize: '0.72rem',
+                                minHeight: '38px',
+                                padding: '6px 8px',
+                                borderRadius: '8px',
+                                fontSize: '0.74rem',
                                 fontWeight: 700,
+                                fontFamily: 'inherit',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center',
                                 gap: '5px',
-                                background: isActive ? btn.activeBg : 'rgba(255, 255, 255, 0.04)',
-                                border: `1px solid ${isActive ? btn.activeBorder : 'rgba(255, 255, 255, 0.08)'}`,
-                                color: isActive ? btn.activeColor : '#94a3b8',
-                                transition: 'all 0.15s ease'
+                                background: isActive ? btn.activeBg : 'var(--bg-card)',
+                                border: `1px solid ${isActive ? btn.activeBorder : 'var(--border-subtle)'}`,
+                                color: isActive ? btn.activeColor : 'var(--text-secondary)',
+                                transition: 'background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease'
                               }}
                             >
                               <i className={`fa-solid ${btn.icon}`}></i>
@@ -279,7 +260,7 @@ export function OsChecklistSection({
 
       {/* Observações do Checklist */}
       <div style={{ marginTop: '10px' }}>
-        <label className="form-label-styled" style={{ fontSize: '0.74rem', marginBottom: '4px' }}>
+        <label className="form-label-styled" style={{ fontSize: '0.76rem', marginBottom: '4px' }}>
           Observações do Checklist
         </label>
         <textarea
@@ -288,7 +269,7 @@ export function OsChecklistSection({
           placeholder="Observações adicionais sobre componentes, limpeza ou orientações..."
           value={observacoes}
           onChange={(e) => onChangeObservacoes(e.target.value)}
-          style={{ fontSize: '0.82rem' }}
+          style={{ fontSize: '0.84rem' }}
         />
       </div>
     </div>

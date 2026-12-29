@@ -1,9 +1,8 @@
 import React from 'react';
+import { PWAInstallButton } from './PWAInstallButton';
 
-export function Header({ user, onRefresh, onLogout }) {
-  const handleLogout = () => {
-    onLogout();
-  };
+export function Header({ user, theme = 'dark', onToggleTheme, onRefresh, onLogout }) {
+  const isLight = theme === 'light';
 
   return (
     <header className="app-header">
@@ -15,36 +14,45 @@ export function Header({ user, onRefresh, onLogout }) {
             className="logo-img"
           />
         </div>
-        <div>
+        <div className="header-brand-text">
           <h1 className="header-app-name">App do Técnico</h1>
-          <span className="header-tech-badge">
-            <span className="status-dot-live"></span>
+          <span className="header-tech-name">
             {user?.nome || 'Técnico em Campo'}
           </span>
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: '8px' }}>
+      <div className="header-actions">
+        <PWAInstallButton variant="header" />
+
+        {onToggleTheme && (
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="header-icon-btn"
+            title={isLight ? 'Mudar para tema escuro' : 'Mudar para tema claro (modo sol)'}
+            aria-label={isLight ? 'Mudar para tema escuro' : 'Mudar para tema claro'}
+          >
+            <i className={`fa-solid ${isLight ? 'fa-moon' : 'fa-sun'}`}></i>
+          </button>
+        )}
+
         <button
+          type="button"
           onClick={onRefresh}
-          className="btn-mobile btn-call"
-          style={{ padding: '9px 13px', fontSize: '0.9rem' }}
-          title="Atualizar Chamados"
+          className="header-icon-btn"
+          title="Atualizar dados"
+          aria-label="Atualizar dados"
         >
           <i className="fa-solid fa-rotate"></i>
         </button>
 
         <button
-          onClick={handleLogout}
-          className="btn-mobile"
-          style={{
-            padding: '9px 13px',
-            fontSize: '0.9rem',
-            background: 'rgba(244, 63, 94, 0.15)',
-            color: '#fb7185',
-            border: '1px solid rgba(244, 63, 94, 0.3)'
-          }}
+          type="button"
+          onClick={onLogout}
+          className="header-icon-btn header-icon-btn--danger"
           title="Sair"
+          aria-label="Sair da conta"
         >
           <i className="fa-solid fa-right-from-bracket"></i>
         </button>

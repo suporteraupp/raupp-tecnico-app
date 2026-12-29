@@ -1,4 +1,5 @@
 import { supabase, ensureAuthSession } from './client';
+import { fetchAllPages, fetchSharedCatalog } from './shared';
 
 const VALID_OS_COLUMNS = [
   'id_os_chamados', 'numero_os', 'origem', 'parceiros_id', 'parceiros_localizacao_id',
@@ -43,63 +44,38 @@ const resolveTecnicoInfo = (os, profilesMap = {}) => {
   return null;
 };
 
-export const apiFetchChamados = async (existingParceiros = null) => {
+export const apiFetchChamados = async (existingParceiros = null, sharedCatalog = null) => {
   await ensureAuthSession();
 
-  const queries = [
-    supabase.from('os_chamados').select('*'),
-    supabase.from('equipamentos').select('*'),
-    supabase.from('equipamentos_marcas').select('*'),
-    supabase.from('equipamentos_modelos').select('*'),
-    supabase.from('profiles').select('id_profiles, nome_completo, usuario, role')
-  ];
-
   const needParceirosFetch = !Array.isArray(existingParceiros);
-  if (needParceirosFetch) {
-    queries.push(supabase.from('parceiros').select('*'));
-    queries.push(supabase.from('parceiros_localizacao').select('*'));
-  }
-
-  const results = await Promise.all(queries);
-  const [osRes, eqRes, marcasRes, modelosRes, profilesRes, parcRes, locRes] = results;
+  const [osRes, profilesRes, catalog, parcRes, locRes] = await Promise.all([
+    fetchAllPages(() =>
+      supabase
+        .from('os_chamados')
+        .select('*')
+        .order('id_os_chamados', { ascending: false })
+    ),
+    supabase.from('profiles').select('id_profiles, nome_completo, usuario, role'),
+    sharedCatalog ? Promise.resolve(sharedCatalog) : fetchSharedCatalog(),
+    needParceirosFetch
+      ? fetchAllPages(() => supabase.from('parceiros').select('*').order('id_parceiros', { ascending: true }))
+      : Promise.resolve(null),
+    needParceirosFetch
+      ? fetchAllPages(() =>
+          supabase.from('parceiros_localizacao').select('*').order('id_parceiros_localizacao', { ascending: true })
+        )
+      : Promise.resolve(null)
+  ]);
 
   if (osRes.error) {
     throw new Error(osRes.error.message || 'Erro ao carregar ordens de serviço no Supabase.');
   }
-  if (eqRes.error) console.warn('Aviso ao carregar equipamentos:', eqRes.error.message);
-  if (marcasRes.error) console.warn('Aviso ao carregar marcas:', marcasRes.error.message);
-  if (modelosRes.error) console.warn('Aviso ao carregar modelos:', modelosRes.error.message);
   if (profilesRes?.error) console.warn('Aviso ao carregar perfis de técnicos:', profilesRes.error.message);
   if (needParceirosFetch && parcRes?.error) console.warn('Aviso ao carregar parceiros:', parcRes.error.message);
   if (needParceirosFetch && locRes?.error) console.warn('Aviso ao carregar localizações:', locRes.error.message);
 
   const profilesMap = buildProfilesMap(profilesRes?.data || []);
-
-  const marcasMap = {};
-  (marcasRes.data || []).forEach(m => {
-    if (m.id_marca) marcasMap[m.id_marca] = m.nome_marca;
-  });
-
-  const modelosMap = {};
-  (modelosRes.data || []).forEach(m => {
-    if (m.id_modelo) modelosMap[m.id_modelo] = m.nome_modelo;
-  });
-
-  const enrichEquipamento = (eq) => {
-    if (!eq) return null;
-    const nomeMarca = marcasMap[eq.marca_id] || (typeof eq.marca === 'string' ? eq.marca : eq.marca?.nome_marca) || '';
-    const nomeModelo = modelosMap[eq.modelo_id] || (typeof eq.modelo === 'string' ? eq.modelo : eq.modelo?.nome_modelo) || '';
-
-    return {
-      ...eq,
-      nome_marca: nomeMarca,
-      marca_nome: nomeMarca,
-      marca: nomeMarca || eq.marca,
-      nome_modelo: nomeModelo,
-      modelo_nome: nomeModelo,
-      modelo: nomeModelo || eq.modelo
-    };
-  };
+  const { eqMapById, eqMapBySerial, enrichEquipamento } = catalog.maps;
 
   const parceirosMap = {};
   const locsMap = {};
@@ -127,14 +103,6 @@ export const apiFetchChamados = async (existingParceiros = null) => {
       }
     });
   }
-
-  const eqMapById = {};
-  const eqMapBySerial = {};
-  (eqRes.data || []).forEach(e => {
-    const enriched = enrichEquipamento(e);
-    if (e.id_equipamentos) eqMapById[String(e.id_equipamentos)] = enriched;
-    if (e.numero_serie) eqMapBySerial[String(e.numero_serie).trim().toUpperCase()] = enriched;
-  });
 
   const osList = osRes.data || [];
 

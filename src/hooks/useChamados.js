@@ -4,6 +4,8 @@ import { apiFetchParceiros } from '../services/supabase/parceirosService';
 import { darBaixaPecasOS, estornarPecasOS } from '../services/supabase/produtosService';
 import { apiDispararComprovanteOsWhatsapp } from '../services/supabase/whatsappService';
 import { apiRegistrarTrocaEquipamento } from '../services/supabase/equipamentosService';
+import { apiConcluirRemessaVinculadaPorOs } from '../services/supabase/remessasService';
+import { fetchSharedCatalog } from '../services/supabase/shared';
 import { matchesStatus } from '../domain/chamados/statusRules';
 import {
   buildAvailableCities,
@@ -18,28 +20,29 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
   const [loading, setLoading] = useState(true);
   const [loadingParceiros, setLoadingParceiros] = useState(false);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (providedCatalog = null) => {
     try {
       setLoading(true);
       setLoadingParceiros(true);
 
-      const parceirosData = await apiFetchParceiros();
+      const catalog = providedCatalog || (await fetchSharedCatalog());
+      const parceirosData = await apiFetchParceiros(catalog);
       setParceiros(parceirosData);
       setLoadingParceiros(false);
 
       const [chamadosData] = await Promise.all([
-        apiFetchChamados(parceirosData),
+        apiFetchChamados(parceirosData, catalog),
         updateMaletaMetrics ? updateMaletaMetrics() : Promise.resolve()
       ]);
 
       setChamados(chamadosData);
-      return parceirosData;
+      return { parceiros: parceirosData, catalog };
     } catch (err) {
       console.error('Erro ao carregar dados:', err);
       if (showToast) {
         showToast(err.message || 'Erro ao carregar dados.', 'error');
       }
-      return [];
+      return { parceiros: [], catalog: null };
     } finally {
       setLoading(false);
       setLoadingParceiros(false);
@@ -98,6 +101,26 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
             usuarioId: osMeta.usuarioId || null
           });
           trocaRegistrada = true;
+
+          if (trocaOptions.remessaId && trocaOptions.remessaItemId) {
+            try {
+              const remRes = await apiConcluirRemessaVinculadaPorOs({
+                remessaId: trocaOptions.remessaId,
+                remessaItemId: trocaOptions.remessaItemId,
+                destinoAntigo: trocaOptions.destinoAntigo,
+                enderecoIp: trocaOptions.enderecoIp,
+                contadorFinalAntigo: trocaOptions.contadorRetirada,
+                contadorInicialNovo: trocaOptions.contadorInstalacao,
+                hasAntigo: Boolean(osMeta.os?.equipamentos_id || osMeta.os?.equipamento?.id_equipamentos),
+                numeroOs: osMeta.numero_os || ''
+              });
+              if (!remRes.ok && remRes.error) {
+                trocaWarning = `Troca registrada, mas aviso ao concluir remessa: ${remRes.error}`;
+              }
+            } catch (remErr) {
+              trocaWarning = `Troca registrada, mas aviso ao concluir remessa: ${remErr.message || 'erro desconhecido'}`;
+            }
+          }
         } catch (trocaErr) {
           trocaWarning = trocaErr.message || 'OS concluída, mas houve falha ao registrar a movimentação dos equipamentos.';
         }
@@ -165,8 +188,8 @@ export function useChamados({ showToast, updateMaletaMetrics }) {
         }
       }
 
-      await loadData();
-      return { success: true, whatsappReceipt };
+      const refreshed = await loadData();
+      return { success: true, whatsappReceipt, ...refreshed };
     } catch (err) {
       if (showToast) showToast(err.message || 'Erro ao concluir Ordem de Serviço.', 'error');
       throw err;
