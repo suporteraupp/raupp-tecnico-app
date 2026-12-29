@@ -22,6 +22,7 @@ import {
   clearOsDraft,
   useOsDraftAutoSave
 } from '../hooks/useOsDraft';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 export function SignatureModal({
   os,
@@ -31,6 +32,7 @@ export function SignatureModal({
   onSubmit,
   showToast
 }) {
+  const isOnline = useOnlineStatus();
   const osId = os?.id_os_chamados || null;
   const initialDraft = useMemo(() => loadOsDraft(osId), [osId]);
   const [hasRestoredDraft, setHasRestoredDraft] = useState(() => Boolean(initialDraft));
@@ -1073,6 +1075,29 @@ export function SignatureModal({
                 </div>
               )}
             </div>
+
+            {!isOnline && (
+              <div
+                style={{
+                  background: 'var(--warn-bg)',
+                  border: '1px solid var(--warn-border)',
+                  color: 'var(--warn-text)',
+                  borderRadius: '10px',
+                  padding: '10px 12px',
+                  fontSize: '0.8rem',
+                  lineHeight: 1.45,
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  marginTop: '12px'
+                }}
+              >
+                <i className="fa-solid fa-wifi" style={{ marginTop: '2px', flexShrink: 0 }}></i>
+                <span>
+                  Você está <strong>sem internet</strong>. Pode preencher o laudo, checklist e colher a assinatura normalmente: tudo ficará salvo na <strong>fila offline</strong> do celular e será enviado automaticamente ao reconectar.
+                </span>
+              </div>
+            )}
           </div>
 
           {/* Rodapé Fixo (sempre acessível no polegar) */}
@@ -1094,11 +1119,15 @@ export function SignatureModal({
             >
               {loading ? (
                 <>
-                  <i className="fa-solid fa-spinner fa-spin"></i> Concluindo...
+                  <i className="fa-solid fa-spinner fa-spin"></i> {isOnline ? 'Concluindo...' : 'Salvando...'}
+                </>
+              ) : isOnline ? (
+                <>
+                  <i className="fa-solid fa-check"></i> Concluir OS
                 </>
               ) : (
                 <>
-                  <i className="fa-solid fa-check"></i> Concluir OS
+                  <i className="fa-solid fa-cloud-arrow-up"></i> Salvar Offline
                 </>
               )}
             </button>

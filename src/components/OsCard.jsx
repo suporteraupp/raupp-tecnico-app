@@ -51,7 +51,10 @@ export function OsCard({
     if (starting) return;
     setStarting(true);
     try {
-      await onStartOs(os.id_os_chamados);
+      await onStartOs(os.id_os_chamados, {
+        numero_os: os.numero_os,
+        clienteNome: parceiro.nome_principal || os.solicitante_nome || 'Cliente'
+      });
     } finally {
       setStarting(false);
     }
@@ -123,6 +126,15 @@ export function OsCard({
             <>
               <span className="meta-sep" aria-hidden="true">·</span>
               <span>{endCid}</span>
+            </>
+          )}
+          {os._pendingSync && (
+            <>
+              <span className="meta-sep" aria-hidden="true">·</span>
+              <span style={{ color: 'var(--warn-text)', fontWeight: 700 }}>
+                <i className="fa-solid fa-cloud-arrow-up" style={{ marginRight: '4px' }}></i>
+                Aguardando envio
+              </span>
             </>
           )}
         </div>

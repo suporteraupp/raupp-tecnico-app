@@ -24,6 +24,9 @@ import { ReturnEquipmentModal } from './components/ReturnEquipmentModal';
 import { AssignEquipmentModal } from './components/AssignEquipmentModal';
 import { RemessasView } from './components/RemessasView';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { OfflineQueueModal } from './components/OfflineQueueModal';
+import { DayRouteModal } from './components/DayRouteModal';
+import { useOnlineStatus } from './hooks/useOnlineStatus';
 import {
   apiDevolverEquipamentoEstoque,
   apiVincularEquipamentoCliente
@@ -35,6 +38,7 @@ function TechnicalApp() {
   const { user, loading: authLoading, logout } = useAuth();
   const { showToast } = useToast();
   const { theme, toggleTheme } = useTheme();
+  const isOnline = useOnlineStatus();
   const { maletaMetrics, updateMaletaMetrics } = useEstoqueVolante();
 
   const [currentTab, setCurrentTab] = useState('aberto');
@@ -46,6 +50,8 @@ function TechnicalApp() {
   const [whatsappReceipt, setWhatsappReceipt] = useState(null);
   const [returnModalState, setReturnModalState] = useState(null);
   const [assignPartnerTarget, setAssignPartnerTarget] = useState(null);
+  const [showDayRouteModal, setShowDayRouteModal] = useState(false);
+  const [showOfflineQueueModal, setShowOfflineQueueModal] = useState(false);
 
   const handleChangeTab = useCallback((nextTab) => {
     setCurrentTab(nextTab);
@@ -58,11 +64,16 @@ function TechnicalApp() {
     loading: dataLoading,
     loadingParceiros,
     parceiros,
+    pendingQueue,
+    syncingOffline,
+    lastCacheSavedAt,
     loadData,
     clearData,
     startOs,
     completeOs,
     reopenOs,
+    syncOfflineQueue,
+    discardPendingAction,
     getFilteredData
   } = useChamados({ showToast, updateMaletaMetrics });
 
@@ -84,9 +95,14 @@ function TechnicalApp() {
   });
 
   const refreshAll = useCallback(async () => {
-    const { parceiros: loadedParceiros, catalog } = await loadData();
-    await loadRemessas(loadedParceiros, catalog);
-  }, [loadData, loadRemessas]);
+    if (typeof navigator !== 'undefined' && navigator.onLine !== false) {
+      await syncOfflineQueue({ silentIfEmpty: true });
+    }
+    const { parceiros: loadedParceiros, catalog, fromCache } = await loadData();
+    if (!fromCache) {
+      await loadRemessas(loadedParceiros, catalog);
+    }
+  }, [loadData, loadRemessas, syncOfflineQueue]);
 
   useEffect(() => {
     if (user) {
@@ -152,10 +168,17 @@ function TechnicalApp() {
     setHistoryModalData({ equipamentoId, equipamentoLabel, numeroSerie });
   };
 
-  const handleStartOs = async (osId) => {
-    const ok = await startOs(osId);
+  const handleStartOs = async (osId, osMeta = {}) => {
+    const ok = await startOs(osId, osMeta);
     if (ok) {
       handleChangeTab('em_atendimento');
+    }
+  };
+
+  const handleManualOfflineSync = async () => {
+    const res = await syncOfflineQueue({ silentIfEmpty: false });
+    if (res?.lastReceipt?.mode === 'wa_link') {
+      setWhatsappReceipt(res.lastReceipt);
     }
   };
 
@@ -188,7 +211,7 @@ function TechnicalApp() {
     setActiveOsForSignature(null);
     handleChangeTab('concluido');
 
-    if (trocaOptions?.enabled) {
+    if (trocaOptions?.enabled && !result?.queuedOffline) {
       await loadRemessas(result?.parceiros || parceiros, result?.catalog || null);
     }
 
@@ -285,7 +308,12 @@ function TechnicalApp() {
   }
 
   if (!user) {
-    return <Login showToast={showToast} theme={theme} onToggleTheme={toggleTheme} />;
+    return (
+      <>
+        <OfflineIndicator />
+        <Login showToast={showToast} theme={theme} onToggleTheme={toggleTheme} />
+      </>
+    );
   }
 
   const {
@@ -338,28 +366,43 @@ function TechnicalApp() {
         />
       )}
 
-      {/* Busca rápida para Abertos e Em Curso */}
-      {!dataLoading && isActiveOsTab && filteredList.length > 0 && (
+      {/* Busca rápida + Botão Rota do Dia para Abertos e Em Curso */}
+      {!dataLoading && isActiveOsTab && (abertos.length > 0 || emCurso.length > 0) && (
         <div className="os-search-bar-wrap">
-          <div className="search-input-box">
-            <i className="fa-solid fa-magnifying-glass search-input-icon" aria-hidden="true"></i>
-            <input
-              type="text"
-              className="input-styled search-input-field"
-              placeholder="Buscar chamado por nº OS, cliente, impressora, série ou problema..."
-              value={osSearchTerm}
-              onChange={(e) => setOsSearchTerm(e.target.value)}
-            />
-            {osSearchTerm && (
-              <button
-                type="button"
-                onClick={() => setOsSearchTerm('')}
-                className="search-clear-btn"
-                aria-label="Limpar busca de chamados"
-              >
-                &times;
-              </button>
+          <div className="os-toolbar-row">
+            {filteredList.length > 0 && (
+              <div className="search-input-box" style={{ flex: 1 }}>
+                <i className="fa-solid fa-magnifying-glass search-input-icon" aria-hidden="true"></i>
+                <input
+                  type="text"
+                  className="input-styled search-input-field"
+                  placeholder="Buscar por nº OS, cliente, impressora, série ou problema..."
+                  value={osSearchTerm}
+                  onChange={(e) => setOsSearchTerm(e.target.value)}
+                />
+                {osSearchTerm && (
+                  <button
+                    type="button"
+                    onClick={() => setOsSearchTerm('')}
+                    className="search-clear-btn"
+                    aria-label="Limpar busca de chamados"
+                  >
+                    &times;
+                  </button>
+                )}
+              </div>
             )}
+
+            <button
+              type="button"
+              className="btn-mobile btn-maps btn-route-day"
+              onClick={() => setShowDayRouteModal(true)}
+              title="Montar roteiro dos chamados ativos no Google Maps"
+            >
+              <i className="fa-solid fa-route"></i>
+              <span>Rota do dia</span>
+              <span className="route-count-pill">{abertos.length + emCurso.length}</span>
+            </button>
           </div>
         </div>
       )}
@@ -477,6 +520,34 @@ function TechnicalApp() {
           showToast={showToast}
         />
       )}
+
+      {showDayRouteModal && (
+        <DayRouteModal
+          abertos={abertos}
+          emCurso={emCurso}
+          selectedCity={selectedCity}
+          onClose={() => setShowDayRouteModal(false)}
+        />
+      )}
+
+      {showOfflineQueueModal && (
+        <OfflineQueueModal
+          queue={pendingQueue}
+          isOnline={isOnline}
+          syncing={syncingOffline}
+          lastCacheSavedAt={lastCacheSavedAt}
+          onSyncNow={handleManualOfflineSync}
+          onDiscardItem={discardPendingAction}
+          onClose={() => setShowOfflineQueueModal(false)}
+        />
+      )}
+
+      <OfflineIndicator
+        pendingCount={pendingQueue.length}
+        syncing={syncingOffline}
+        onOpenQueue={() => setShowOfflineQueueModal(true)}
+        onSyncNow={handleManualOfflineSync}
+      />
     </div>
   );
 }
@@ -485,7 +556,6 @@ export function App() {
   return (
     <ToastProvider>
       <AuthProvider>
-        <OfflineIndicator />
         <TechnicalApp />
       </AuthProvider>
     </ToastProvider>
