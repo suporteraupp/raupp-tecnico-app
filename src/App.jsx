@@ -26,7 +26,9 @@ import { RemessasView } from './components/RemessasView';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OfflineQueueModal } from './components/OfflineQueueModal';
 import { DayRouteModal } from './components/DayRouteModal';
+import { AlertSettingsModal } from './components/AlertSettingsModal';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
+import { useOsAlerts } from './hooks/useOsAlerts';
 import {
   apiDevolverEquipamentoEstoque,
   apiVincularEquipamentoCliente
@@ -52,6 +54,7 @@ function TechnicalApp() {
   const [assignPartnerTarget, setAssignPartnerTarget] = useState(null);
   const [showDayRouteModal, setShowDayRouteModal] = useState(false);
   const [showOfflineQueueModal, setShowOfflineQueueModal] = useState(false);
+  const [showAlertsModal, setShowAlertsModal] = useState(false);
 
   const handleChangeTab = useCallback((nextTab) => {
     setCurrentTab(nextTab);
@@ -61,6 +64,7 @@ function TechnicalApp() {
   }, []);
 
   const {
+    chamados,
     loading: dataLoading,
     loadingParceiros,
     parceiros,
@@ -103,6 +107,26 @@ function TechnicalApp() {
       await loadRemessas(loadedParceiros, catalog);
     }
   }, [loadData, loadRemessas, syncOfflineQueue]);
+
+  const {
+    prefs: alertPrefs,
+    notifSupport,
+    recentAlerts,
+    unreadCount: unreadAlertsCount,
+    updatePrefs: updateAlertPrefs,
+    requestPermission: requestAlertPermission,
+    clearUnread: clearUnreadAlerts,
+    sendTestAlert
+  } = useOsAlerts({
+    user,
+    chamados,
+    parceiros,
+    selectedCity,
+    onNewOsDetected: () => {
+      loadData();
+    },
+    showToast
+  });
 
   useEffect(() => {
     if (user) {
@@ -337,6 +361,12 @@ function TechnicalApp() {
       <Header
         user={user}
         theme={theme}
+        alertsEnabled={alertPrefs.enabled}
+        unreadAlertsCount={unreadAlertsCount}
+        onOpenAlerts={() => {
+          clearUnreadAlerts();
+          setShowAlertsModal(true);
+        }}
         onToggleTheme={toggleTheme}
         onRefresh={refreshAll}
         onLogout={handleLogout}
@@ -539,6 +569,20 @@ function TechnicalApp() {
           onSyncNow={handleManualOfflineSync}
           onDiscardItem={discardPendingAction}
           onClose={() => setShowOfflineQueueModal(false)}
+        />
+      )}
+
+      {showAlertsModal && (
+        <AlertSettingsModal
+          prefs={alertPrefs}
+          notifSupport={notifSupport}
+          selectedCity={selectedCity}
+          recentAlerts={recentAlerts}
+          onUpdatePrefs={updateAlertPrefs}
+          onRequestPermission={requestAlertPermission}
+          onTestAlert={sendTestAlert}
+          onGoToOpenCalls={() => handleChangeTab('aberto')}
+          onClose={() => setShowAlertsModal(false)}
         />
       )}
 

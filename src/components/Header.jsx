@@ -1,7 +1,16 @@
 import React from 'react';
 import { PWAInstallButton } from './PWAInstallButton';
 
-export function Header({ user, theme = 'dark', onToggleTheme, onRefresh, onLogout }) {
+export function Header({
+  user,
+  theme = 'dark',
+  alertsEnabled = true,
+  unreadAlertsCount = 0,
+  onOpenAlerts,
+  onToggleTheme,
+  onRefresh,
+  onLogout
+}) {
   const isLight = theme === 'light';
 
   return (
@@ -24,6 +33,24 @@ export function Header({ user, theme = 'dark', onToggleTheme, onRefresh, onLogou
 
       <div className="header-actions">
         <PWAInstallButton variant="header" />
+
+        {onOpenAlerts && (
+          <button
+            type="button"
+            onClick={onOpenAlerts}
+            className="header-icon-btn"
+            style={{ position: 'relative' }}
+            title={alertsEnabled ? 'Alertas no dispositivo' : 'Alertas desativados'}
+            aria-label="Alertas no dispositivo"
+          >
+            <i className={`fa-solid ${alertsEnabled ? 'fa-bell' : 'fa-bell-slash'}`}></i>
+            {unreadAlertsCount > 0 && (
+              <span className="header-bell-badge">
+                {unreadAlertsCount > 9 ? '9+' : unreadAlertsCount}
+              </span>
+            )}
+          </button>
+        )}
 
         {onToggleTheme && (
           <button

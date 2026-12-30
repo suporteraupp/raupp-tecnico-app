@@ -1,91 +1,53 @@
-# Raupp Técnico App — ERP Soluções em Impressão
+# Raupp ERP — App do Técnico
 
-Aplicativo web responsivo voltado para técnicos de campo da **Raupp Soluções em Impressão**, integrado diretamente com o banco de dados **Supabase PostgreSQL**. O sistema permite a visualização, atendimento, laudo e coleta de assinatura digital de Ordens de Serviço (OS).
+Aplicativo web progressivo (**PWA**) mobile-first voltado para técnicos de campo da **Raupp Soluções em Impressão**, integrado diretamente ao **Supabase** (PostgreSQL, Auth e Realtime).
 
----
-
-## 🚀 Funcionalidades Principais
-
-- **Gerenciamento de Ordens de Serviço por Abas:**
-  - 📂 **Abertos:** OSs aguardando início de atendimento.
-  - ⏳ **Em Curso:** OSs em andamento pelo técnico.
-  - ✅ **Concluídos:** OSs finalizadas com laudo técnico e assinatura digital.
-- **Autenticação Conectada ao Supabase Auth:**
-  - Login seguro diretamente na infraestrutura do Supabase.
-  - Tratamento de sessão persistente e Row Level Security (RLS).
-- **Localização Inteligente e Navegação:**
-  - Resolução automática do endereço completo via `end_logradouro`, `end_numero`, `end_bairro`, `end_cidade` e `end_uf`.
-  - Prioridade para filiais e locais específicos (`parceiros_localizacao`) com fallback para o cadastro principal (`parceiros`).
-  - Botão de rota direta no **Google Maps / Waze**.
-- **Comunicação Direta:**
-  - Atalho de acionamento rápido para **WhatsApp** do solicitante/cliente.
-- **Assinatura Digital no Celular (Canvas HTML5):**
-  - Coleta da assinatura do cliente na tela sensível ao toque.
-  - Persistência e renderização da assinatura diretamente na Ordem de Serviço.
-- **Leitura de Contadores:**
-  - Registro de contadores P&B e Coloridos no atendimento.
+> Para a documentação técnica e operacional completa (arquitetura, tabelas do banco, chaves offline, PWA e fluxos), consulte [`docs/DOCUMENTACAO_APP.md`](./docs/DOCUMENTACAO_APP.md).
 
 ---
 
-## 🛠️ Tecnologias Utilizadas
+## Principais Recursos
 
-- **Frontend:** React 18, Vite.
-- **Estilização:** Vanilla CSS3 moderno (Dark Mode, Glassmorphism, Design Responsivo Mobile-First).
-- **Ícones & Fontes:** FontAwesome 6, Google Fonts (Inter).
-- **Backend & Database:** Supabase JS Client, PostgreSQL (`os_chamados`, `parceiros`, `parceiros_localizacao`, `equipamentos`).
-
----
-
-## 📁 Estrutura do Projeto
-
-```text
-raupp-tecnico-app/
-├── public/
-│   └── assets/          # Logotipos e recursos estáticos
-├── src/
-│   ├── components/
-│   │   ├── Header.jsx           # Cabeçalho com identificador do usuário e ações
-│   │   ├── Login.jsx            # Formulário de Login Supabase
-│   │   ├── OsCard.jsx           # Card responsivo da OS com leitor de endereço e assinatura
-│   │   ├── SignatureModal.jsx   # Modal de assinatura Canvas e laudo técnico
-│   │   ├── TabNav.jsx           # Navegação em abas e contadores
-│   │   └── Toast.jsx            # Notificações Toast no app
-│   ├── config/
-│   │   └── api.js               # Cliente Supabase, gerenciamento de RLS e sanitização
-│   ├── App.jsx                  # Componente raiz, estados e roteamento de autenticação
-│   ├── App.css                  # Estilos globais e temas do app
-│   ├── index.css                # Reset CSS e utilitários de layout
-│   └── main.jsx                 # Ponto de entrada React
-├── .env                         # Variáveis de ambiente (URL e Anon Key do Supabase)
-├── package.json
-└── vite.config.js
-```
+- **Gestão de Ordens de Serviço (OS):** Abas *Abertos*, *Em Curso* e *Concluídos*, busca rápida, filtro por cidade, rascunho automático e reabertura de OS.
+- **Encerramento em Campo:** Laudo técnico, checklist padronizado, contadores P&B/Color, baixa de peças da maleta, troca de equipamento, assinatura digital em tela sensível ao toque e comprovante via WhatsApp.
+- **Rota do Dia (Google Maps):** Seleção e reordenação das paradas ativas para abrir o trajeto multi-paradas direto no GPS.
+- **Alertas no Dispositivo:** Monitoramento em tempo real (Realtime + verificação periódica) com notificação nativa no celular, som, vibração, filtro por urgência/cidade e botão de teste.
+- **Modo Offline Real + Fila de Envio:** Cache automático dos chamados e clientes + fila persistente para iniciar e concluir OS sem internet, com sincronização automática ao reconectar.
+- **Maleta Técnica e Remessas:** Controle do estoque volante individual, alertas de estoque mínimo, pedidos de reposição e gestão de remessas de equipamentos em rota.
+- **Clientes e Equipamentos:** Consulta de parque instalado, histórico completo por impressora, vinculação e devolução ao estoque.
+- **PWA + Tema Claro/Escuro:** Instalável no Android e iOS em tela cheia, atualização automática via Service Worker e suporte completo a Light/Dark mode.
 
 ---
 
-## 📦 Como Rodar o Projeto Localmente
+## Stack
 
-1. **Clonar/Acessar a pasta do projeto:**
-   ```bash
-   cd /home/kayke/Documentos/Projetos/raupp-tecnico-app
-   ```
+- **React 19** + **Vite 8** + **vite-plugin-pwa** (Workbox)
+- **Supabase JS** (`@supabase/supabase-js`)
+- **CSS Vanilla** com variáveis semânticas (Light/Dark) + **FontAwesome 6**
+- **Oxlint** para validação de código
 
-2. **Instalar dependências:**
+---
+
+## Como Executar Localmente
+
+1. **Instale as dependências:**
    ```bash
    npm install
    ```
 
-3. **Iniciar o servidor de desenvolvimento:**
+2. **Configure as variáveis de ambiente** (copie `.env.example` para `.env`):
+   ```env
+   VITE_SUPABASE_URL=https://seu-projeto.supabase.co
+   VITE_SUPABASE_ANON_KEY=sua-chave-anon-publica
+   ```
+
+3. **Execute o servidor de desenvolvimento:**
    ```bash
    npm run dev
    ```
-   O aplicativo estará disponível em: `http://localhost:5173`
 
-4. **Gerar o build de produção:**
+4. **Valide lint e gere o build de produção:**
    ```bash
+   npm run lint
    npm run build
    ```
-
----
-
-
